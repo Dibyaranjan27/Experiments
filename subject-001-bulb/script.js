@@ -12,13 +12,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const words = ['imagine', 'create', 'innovation', 'inspire', 'enjoy'];
     let currentWordIndex = 0;
     
-    // Physics & Coordinate variables
-    // SVG coordinate space is 0 to 100 wide
+    // Physics & Coordinate variables for the Unified SVG (viewBox 0 0 100 250)
     const startX = 50; 
-    const startY = 0;  // Top of the cord (attached to bulb)
+    const startY = 117;  // Top of the cord (attached perfectly to the base)
     
     const restKnobX = 50;
-    const restKnobY = 80;
+    const restKnobY = 197; // 80 units below the base
     
     let knobX = restKnobX;
     let knobY = restKnobY;
@@ -39,7 +38,6 @@ document.addEventListener('DOMContentLoaded', () => {
     /**
      * Updates the SVG path and knob position.
      * Uses a Quadratic Bezier Curve (Q) to simulate bending.
-     * The control point is dynamically calculated based on the knob's position.
      */
     function renderCord() {
         // Control point calculation: 
@@ -86,18 +84,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
         
         // Calculate drag delta
-        // We divide by a factor to convert screen pixels to SVG coordinate scale roughly
         const deltaX = (clientX - dragStartX) * 0.3;
         const deltaY = (clientY - dragStartY) * 0.3;
 
-        // Add resistance/tension so it gets harder to pull the further you go
+        // Add resistance/tension
         knobX = initialKnobX + deltaX;
         
-        // Constrain Y to not go above the bulb base, and apply tension moving downwards
+        // Constrain Y to not go above the bulb base
         let calculatedY = initialKnobY + deltaY;
         if (calculatedY < startY + 20) calculatedY = startY + 20; 
         
-        // As you pull down, it stretches less and less (elastic tension)
+        // Elastic tension when pulling down
         if (calculatedY > restKnobY) {
            const stretch = calculatedY - restKnobY;
            knobY = restKnobY + (stretch * 0.6); // Dampen the pull

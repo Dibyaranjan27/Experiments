@@ -8,7 +8,6 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    
     <div class="scene">
         <!-- The single text that changes and sits above the bulb -->
         <div class="inspirational-text-container">
@@ -19,16 +18,22 @@
             <!-- Glowing aura (visible when on) -->
             <div class="bulb-glow"></div>
 
-            <svg class="bulb-svg" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
+            <!-- Unified SVG to prevent cord detachment and scaling issues -->
+            <svg class="unified-svg" viewBox="0 0 100 250" xmlns="http://www.w3.org/2000/svg">
+                <!-- ================= BULB ================= -->
+                
                 <!-- Inner structure/Filament stem -->
-                <path class="bulb-inner" d="M45,90 L45,65 L50,55 L55,65 L55,90 Z" />
-                <path class="filament" d="M45,65 L35,50 M55,65 L65,50 M35,50 L65,50" />
+                <!-- Added back the filament details based on feedback -->
+                <path class="bulb-inner" d="M42,90 L42,65 L58,65 L58,90 Z" />
+                <path class="filament" d="M44,65 L44,50 L50,40 L56,50 L56,65" />
                 
                 <!-- Main Glass Shape -->
-                <path class="bulb-glass" d="M38,90 C35,75 20,60 20,40 A 30 30 0 1 1 80 40 C80,60 65,75 62,90 Z" />
+                <!-- Adjusted to be more spherical/rounder on top for a cuter look -->
+                <path class="bulb-glass" d="M38,90 C35,75 15,65 15,45 A 35 35 0 1 1 85 45 C85,65 65,75 62,90 Z" />
                 
                 <!-- Shiny Reflection on the Glass -->
-                <path class="bulb-reflection" d="M25,42 A 25 25 0 0 1 42, 17" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="4" stroke-linecap="round" />
+                <!-- Perfectly aligned with the new rounder glass shape -->
+                <path class="bulb-reflection" d="M21,43 A 31 31 0 0 1 45, 14" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="4" stroke-linecap="round" />
 
                 <!-- Metal Base -->
                 <rect class="base-main" x="38" y="90" width="24" height="20" rx="1" />
@@ -38,22 +43,16 @@
                 
                 <!-- Bottom Contact -->
                 <path class="base-bottom" d="M42,110 L58,110 C58,114 54,117 50,117 C46,117 42,114 42,110 Z" />
-            </svg>
-        </div>
 
-        <!-- The Elastic Cord Container -->
-        <div class="cord-container">
-            <!-- We use an SVG path to allow it to bend elastically -->
-            <svg class="cord-svg" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMin meet">
-                <!-- The cord path -->
-                <!-- M = start, Q = curve control point, end point -->
-                <path id="cord-path" d="M50,0 Q50,50 50,100" fill="none" stroke="var(--cord-color)" stroke-width="2" stroke-linecap="round" />
+                <!-- ================= CORD ================= -->
+                <!-- Cord starts exactly at the base-bottom (Y=117) -->
+                <path id="cord-path" d="M50,117 Q50,167 50,197" fill="none" stroke="var(--cord-color)" stroke-width="2" stroke-linecap="round" />
                 
                 <!-- The knob at the end -->
-                <circle id="cord-knob" cx="50" cy="100" r="4" fill="var(--cord-color)" />
+                <circle id="cord-knob" cx="50" cy="197" r="4" fill="var(--cord-color)" />
                 
                 <!-- Invisible hit area for easier grabbing -->
-                <circle id="cord-hit-area" cx="50" cy="100" r="30" fill="transparent" style="cursor: grab;" />
+                <circle id="cord-hit-area" cx="50" cy="197" r="30" fill="transparent" style="cursor: grab;" />
             </svg>
         </div>
     </div>

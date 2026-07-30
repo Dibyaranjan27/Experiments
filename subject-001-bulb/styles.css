@@ -82,16 +82,16 @@ body.is-on .text {
     transform: translateY(0);
 }
 
-/* ================== BULB ================== */
+/* ================== BULB & CORD ================== */
 .bulb-container {
     position: relative;
     width: 150px;
-    height: 200px;
+    height: 375px; /* Ratio matched to 100x250 viewBox */
     display: flex;
     justify-content: center;
 }
 
-.bulb-svg {
+.unified-svg {
     width: 100%;
     height: 100%;
     position: absolute;
@@ -101,9 +101,9 @@ body.is-on .text {
 
 .bulb-glow {
     position: absolute;
-    width: 120px;
-    height: 120px;
-    top: 10px;
+    width: 150px;
+    height: 150px;
+    top: 5px; /* Positioned nicely behind the rounder glass */
     background: radial-gradient(circle, rgba(255,230,100,0.9) 0%, rgba(255,200,50,0.5) 40%, rgba(255,150,0,0) 70%);
     border-radius: 50%;
     filter: blur(20px);
@@ -155,21 +155,7 @@ body.is-on .filament {
     fill: var(--base-bottom);
 }
 
-/* ================== CORD ================== */
-.cord-container {
-    position: relative;
-    width: 100px;
-    height: 150px;
-    margin-top: -35px; /* Overlap with bulb base */
-    z-index: 0;
-}
-
-.cord-svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-}
-
+/* Cursor handling for the hit area */
 #cord-hit-area:active {
     cursor: grabbing !important;
 }
