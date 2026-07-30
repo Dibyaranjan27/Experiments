@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subject-001: Bulb of Creation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="scene">
+        <!-- The single text that changes and sits above the bulb -->
+        <div class="inspirational-text-container">
+            <span id="magic-word" class="text">imagine</span>
+        </div>
+
+        <div class="bulb-container">
+            <!-- Glowing aura (visible when on) -->
+            <div class="bulb-glow"></div>
+
+            <!-- Unified SVG to prevent cord detachment and scaling issues -->
+            <svg class="unified-svg" viewBox="0 0 100 250" xmlns="http://www.w3.org/2000/svg">
+                <!-- ================= BULB ================= -->
+                
+                <!-- Inner structure/Filament stem -->
+                <!-- Added back the filament details based on feedback -->
+                <path class="bulb-inner" d="M42,90 L42,65 L58,65 L58,90 Z" />
+                <path class="filament" d="M44,65 L44,50 L50,40 L56,50 L56,65" />
+                
+                <!-- Main Glass Shape -->
+                <!-- Adjusted to be more spherical/rounder on top for a cuter look -->
+                <path class="bulb-glass" d="M38,90 C35,75 15,65 15,45 A 35 35 0 1 1 85 45 C85,65 65,75 62,90 Z" />
+                
+                <!-- Shiny Reflection on the Glass -->
+                <!-- Adjusted to hug the left edge perfectly and start lower, moved slightly inwards -->
+                <path class="bulb-reflection" d="M20,52 A 31 31 0 0 1 38,16" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="3" stroke-linecap="round" />
+
+                <!-- Metal Base -->
+                <rect class="base-main" x="38" y="90" width="24" height="20" rx="1" />
+                <line class="base-line" x1="38" y1="94" x2="62" y2="94" />
+                <line class="base-line" x1="38" y1="99" x2="62" y2="99" />
+                <line class="base-line" x1="38" y1="104" x2="62" y2="104" />
+                
+                <!-- Bottom Contact -->
+                <path class="base-bottom" d="M42,110 L58,110 C58,114 54,117 50,117 C46,117 42,114 42,110 Z" />
+
+                <!-- ================= CORD ================= -->
+                <!-- Cord starts exactly at the base-bottom (Y=117) -->
+                <path id="cord-path" d="M50,117 Q50,167 50,197" fill="none" stroke="var(--cord-color)" stroke-width="2" stroke-linecap="round" />
+                
+                <!-- The knob at the end -->
+                <circle id="cord-knob" cx="50" cy="197" r="4" fill="var(--cord-color)" />
+                
+                <!-- Invisible hit area for easier grabbing -->
+                <circle id="cord-hit-area" cx="50" cy="197" r="30" fill="transparent" style="cursor: grab;" />
+            </svg>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
