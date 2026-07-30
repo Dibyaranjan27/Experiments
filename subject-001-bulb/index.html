@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Subject-001: Bulb of Creation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -24,11 +25,10 @@
                 <path class="filament" d="M45,65 L35,50 M55,65 L65,50 M35,50 L65,50" />
                 
                 <!-- Main Glass Shape -->
-                <!-- We use a path to get that specific wide, rounded top that tapers down -->
-                <path class="bulb-glass" d="M20,40 C20,10 80,10 80,40 C80,60 65,75 60,90 L40,90 C35,75 20,60 20,40 Z" />
+                <path class="bulb-glass" d="M38,90 C35,75 20,60 20,40 A 30 30 0 1 1 80 40 C80,60 65,75 62,90 Z" />
                 
                 <!-- Shiny Reflection on the Glass -->
-                <path class="bulb-reflection" d="M25,40 C25,20 40,15 50,15" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="3" stroke-linecap="round" />
+                <path class="bulb-reflection" d="M25,42 A 25 25 0 0 1 42, 17" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="4" stroke-linecap="round" />
 
                 <!-- Metal Base -->
                 <rect class="base-main" x="38" y="90" width="24" height="20" rx="1" />
