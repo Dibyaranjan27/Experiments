@@ -1,26 +1,32 @@
-/* 
-    Subject-001 Stylesheet
-    Handles the smooth transitions between dark (off) and light (on) states.
-*/
-
 :root {
-    /* Define variables for the 'off' state (Dark Theme) */
-    --bg-color: #1a1a24;
-    --text-color: #ffffff;
-    --bulb-glass: #3a3a4a;
-    --filament: #222;
-    --bulb-glow-opacity: 0;
+    /* Off State (Dark Slate) */
+    --bg-color: #262933;
+    --glass-fill: #3b3d4a;
+    --glass-stroke: #5c6278;
+    --filament-color: #1a1a24;
+    --inner-fill: #303340;
+    --base-main: #6e727b;
+    --base-line: #454752;
+    --base-bottom: #1e1e24;
+    --cord-color: #5c6278;
+    --glow-opacity: 0;
     --text-opacity: 0;
+    --text-color: #fff;
+    --text-shadow: none;
 }
 
-/* When the body has the 'is-on' class, these variables override the root ones */
 body.is-on {
-    --bg-color: #fcf9e8;
-    --text-color: #333333;
-    --bulb-glass: #ffee77;
-    --filament: #ffaa00;
-    --bulb-glow-opacity: 1;
+    /* On State (Warm glow) */
+    --bg-color: #f6f3eb;
+    --glass-fill: #ffef80;
+    --glass-stroke: #d8c234;
+    --filament-color: #ff9900;
+    --inner-fill: #ffcc00;
+    --glow-opacity: 1;
     --text-opacity: 1;
+    --text-color: #444;
+    --cord-color: #333;
+    --text-shadow: 0 0 15px rgba(255, 200, 50, 0.4);
 }
 
 * {
@@ -30,23 +36,15 @@ body.is-on {
 }
 
 body {
-    /* Smooth transition for the background color changing */
     background-color: var(--bg-color);
-    color: var(--text-color);
-    transition: background-color 0.8s ease, color 0.8s ease;
-    
+    transition: background-color 0.6s ease;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
     overflow: hidden;
-    position: relative;
 }
-
-/* =========================================
-   The Scene & Bulb Styling
-========================================= */
 
 .scene {
     position: relative;
@@ -54,113 +52,117 @@ body {
     flex-direction: column;
     align-items: center;
     z-index: 10;
+    width: 300px;
 }
 
-.bulb {
-    width: 150px;
-    height: 225px;
-    overflow: visible;
-}
-
-/* The simulated light radiating from behind the bulb */
-.bulb-glow {
-    fill: #ffdd44;
-    filter: blur(25px);
-    opacity: var(--bulb-glow-opacity);
-    transition: opacity 0.5s ease;
-    transform-origin: center;
-    transform: scale(1.5);
-}
-
-.bulb-glass {
-    fill: var(--bulb-glass);
-    stroke: #555;
-    stroke-width: 2;
-    transition: fill 0.4s ease;
-    /* Add a nice drop shadow when the bulb is on */
-}
-
-body.is-on .bulb-glass {
-    filter: drop-shadow(0 0 15px rgba(255, 238, 119, 0.8)) drop-shadow(0 0 30px rgba(255, 170, 0, 0.6));
-    stroke: #dca300;
-}
-
-.filament {
-    stroke: var(--filament);
-    transition: stroke 0.3s ease;
-}
-
-body.is-on .filament {
-    stroke-width: 3;
-    filter: drop-shadow(0 0 5px #ffaa00);
-}
-
-.bulb-base {
-    fill: #999;
-    stroke: #444;
-    stroke-width: 2;
-}
-
-.base-thread {
-    stroke: #444;
-    stroke-width: 2;
-}
-
-.bulb-contact {
-    fill: #333;
-}
-
-/* =========================================
-   The Pull Cord Styling
-========================================= */
-
-.cord-svg {
-    width: 20px;
-    height: 150px;
-    margin-top: -10px; /* Overlap slightly with the bulb base */
-    overflow: visible;
-}
-
-#cord-hit-area {
-    cursor: grab;
-}
-
-#cord-hit-area:active {
-    cursor: grabbing;
-}
-
-/* =========================================
-   Inspirational Text Styling
-========================================= */
-
-.inspirational-texts {
-    position: absolute;
-    width: 100vw;
-    height: 100vh;
-    pointer-events: none; /* Make sure they don't block clicks */
+/* ================== TEXT ================== */
+.inspirational-text-container {
+    height: 50px;
+    margin-bottom: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
 }
 
 .text {
-    position: absolute;
-    font-size: 2.5rem;
+    font-size: 2rem;
     font-weight: 300;
-    letter-spacing: 2px;
+    letter-spacing: 3px;
+    color: var(--text-color);
     opacity: var(--text-opacity);
-    transition: opacity 1.5s ease, transform 1.5s ease;
-    text-shadow: 0 0 10px rgba(255, 200, 50, 0.3);
+    text-shadow: var(--text-shadow);
+    /* The transition creates a nice fade in/out when toggling */
+    transition: opacity 0.8s ease, color 0.6s ease, text-shadow 0.6s ease;
 }
 
-/* Start the text slightly lower, and float it up when activated */
-body:not(.is-on) .text {
-    transform: translateY(20px);
-}
-body.is-on .text {
-    transform: translateY(0px);
+/* ================== BULB ================== */
+.bulb-container {
+    position: relative;
+    width: 150px;
+    height: 200px;
+    display: flex;
+    justify-content: center;
 }
 
-/* Positioning each word artistically around the screen */
-.word-1 { top: 20%; left: 15%; }
-.word-2 { top: 75%; left: 20%; }
-.word-3 { top: 15%; right: 15%; }
-.word-4 { top: 70%; right: 20%; }
-.word-5 { top: 40%; right: 10%; font-size: 3rem; }
+.bulb-svg {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    z-index: 2;
+    overflow: visible;
+}
+
+.bulb-glow {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    top: 10px;
+    background: radial-gradient(circle, rgba(255,230,100,0.9) 0%, rgba(255,200,50,0.5) 40%, rgba(255,150,0,0) 70%);
+    border-radius: 50%;
+    filter: blur(20px);
+    opacity: var(--glow-opacity);
+    transition: opacity 0.4s ease;
+    z-index: 1;
+}
+
+/* Bulb Components */
+.bulb-glass {
+    fill: var(--glass-fill);
+    stroke: var(--glass-stroke);
+    stroke-width: 2;
+    transition: fill 0.3s ease, stroke 0.3s ease;
+}
+
+body.is-on .bulb-glass {
+    filter: drop-shadow(0 0 10px rgba(255, 200, 50, 0.8));
+}
+
+.bulb-inner {
+    fill: var(--inner-fill);
+    transition: fill 0.3s ease;
+}
+
+.filament {
+    fill: none;
+    stroke: var(--filament-color);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke 0.3s ease, filter 0.3s ease;
+}
+
+body.is-on .filament {
+    filter: drop-shadow(0 0 3px #ff7700);
+}
+
+.base-main {
+    fill: var(--base-main);
+}
+
+.base-line {
+    stroke: var(--base-line);
+    stroke-width: 2;
+}
+
+.base-bottom {
+    fill: var(--base-bottom);
+}
+
+/* ================== CORD ================== */
+.cord-container {
+    position: relative;
+    width: 100px;
+    height: 150px;
+    margin-top: -35px; /* Overlap with bulb base */
+    z-index: 0;
+}
+
+.cord-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+#cord-hit-area:active {
+    cursor: grabbing !important;
+}

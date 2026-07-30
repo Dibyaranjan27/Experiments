@@ -1,101 +1,180 @@
 /**
- * Subject-001 Interaction Script
- * This handles the physics of pulling the cord and toggling the light state.
+ * Subject-001 Interactive Physics
  */
-
 document.addEventListener('DOMContentLoaded', () => {
     const cordHitArea = document.getElementById('cord-hit-area');
-    const cordLine = document.getElementById('cord-line');
+    const cordPath = document.getElementById('cord-path');
     const cordKnob = document.getElementById('cord-knob');
     const body = document.body;
+    const magicWord = document.getElementById('magic-word');
 
-    // Base Y coordinate of the knob when at rest
-    const baseKnobY = 80;
-    // Maximum pixels the cord can be pulled down
-    const maxPull = 40; 
+    // Words to cycle through
+    const words = ['imagine', 'create', 'innovation', 'inspire', 'enjoy'];
+    let currentWordIndex = 0;
     
+    // Physics & Coordinate variables
+    // SVG coordinate space is 0 to 100 wide
+    const startX = 50; 
+    const startY = 0;  // Top of the cord (attached to bulb)
+    
+    const restKnobX = 50;
+    const restKnobY = 80;
+    
+    let knobX = restKnobX;
+    let knobY = restKnobY;
+    
+    // Physics velocity and tracking
+    let vx = 0;
+    let vy = 0;
     let isDragging = false;
-    let startY = 0;
-    let currentY = baseKnobY;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let initialKnobX = 0;
+    let initialKnobY = 0;
+
+    // Toggle threshold
+    const pullThreshold = restKnobY + 25; 
+    let hasToggledThisPull = false;
 
     /**
-     * Updates the SVG coordinates for the cord line and knob
-     * @param {number} y - The new Y coordinate for the bottom of the cord
+     * Updates the SVG path and knob position.
+     * Uses a Quadratic Bezier Curve (Q) to simulate bending.
+     * The control point is dynamically calculated based on the knob's position.
      */
-    function updateCordSVG(y) {
-        cordLine.setAttribute('y2', y);
-        cordKnob.setAttribute('cy', y);
-        cordHitArea.setAttribute('y2', y + 20); // Keep hit area covering the knob
+    function renderCord() {
+        // Control point calculation: 
+        // We pull the control point slightly in the direction of the drag to create a curve
+        const controlX = startX + (knobX - startX) * 0.8;
+        const controlY = startY + (knobY - startY) * 0.5;
+
+        // Path: Move to start -> Curve to knob via control point
+        const pathData = `M${startX},${startY} Q${controlX},${controlY} ${knobX},${knobY}`;
+        cordPath.setAttribute('d', pathData);
+
+        // Update knob circle and hit area
+        cordKnob.setAttribute('cx', knobX);
+        cordKnob.setAttribute('cy', knobY);
+        cordHitArea.setAttribute('cx', knobX);
+        cordHitArea.setAttribute('cy', knobY);
     }
 
-    /**
-     * Handles the start of a drag event (mouse or touch)
-     */
+    // --- Input Handling ---
+
     function startDrag(e) {
         isDragging = true;
-        // Normalize event for touch vs mouse
-        startY = e.touches ? e.touches[0].clientY : e.clientY;
+        hasToggledThisPull = false;
         
-        // Prevent default behavior like scrolling on touch devices
-        if(e.type === 'touchstart') e.preventDefault();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        dragStartX = clientX;
+        dragStartY = clientY;
+        initialKnobX = knobX;
+        initialKnobY = knobY;
+        
+        // Stop any current physics momentum
+        vx = 0;
+        vy = 0;
+        
+        if (e.type === 'touchstart') e.preventDefault();
     }
 
-    /**
-     * Handles the dragging motion
-     */
     function drag(e) {
         if (!isDragging) return;
 
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        const deltaY = clientY - startY;
+        
+        // Calculate drag delta
+        // We divide by a factor to convert screen pixels to SVG coordinate scale roughly
+        const deltaX = (clientX - dragStartX) * 0.3;
+        const deltaY = (clientY - dragStartY) * 0.3;
 
-        // Calculate the new Y, constrained between the base and base + maxPull
-        let newY = baseKnobY + deltaY;
-        if (newY < baseKnobY) newY = baseKnobY;
-        if (newY > baseKnobY + maxPull) newY = baseKnobY + maxPull;
+        // Add resistance/tension so it gets harder to pull the further you go
+        knobX = initialKnobX + deltaX;
+        
+        // Constrain Y to not go above the bulb base, and apply tension moving downwards
+        let calculatedY = initialKnobY + deltaY;
+        if (calculatedY < startY + 20) calculatedY = startY + 20; 
+        
+        // As you pull down, it stretches less and less (elastic tension)
+        if (calculatedY > restKnobY) {
+           const stretch = calculatedY - restKnobY;
+           knobY = restKnobY + (stretch * 0.6); // Dampen the pull
+        } else {
+           knobY = calculatedY;
+        }
 
-        currentY = newY;
-        updateCordSVG(currentY);
+        // Check for toggle
+        if (knobY > pullThreshold && !hasToggledThisPull) {
+            toggleLight();
+            hasToggledThisPull = true;
+        }
+
+        renderCord();
     }
 
-    /**
-     * Handles the release of the drag
-     */
     function endDrag() {
         if (!isDragging) return;
         isDragging = false;
-
-        // If pulled down far enough, toggle the light state
-        if (currentY > baseKnobY + (maxPull * 0.5)) {
-            // Toggle the 'is-on' class on the body. 
-            // The CSS handles all the visual transitions!
-            body.classList.toggle('is-on');
-        }
-
-        // Animate the cord snapping back to its original position
-        snapBack();
+        
+        // Start the physics animation loop
+        requestAnimationFrame(springPhysics);
     }
+
+    function toggleLight() {
+        const isCurrentlyOn = body.classList.contains('is-on');
+        
+        if (!isCurrentlyOn) {
+            // Turning ON: Cycle to the next word
+            currentWordIndex = (currentWordIndex + 1) % words.length;
+            magicWord.textContent = words[currentWordIndex];
+        }
+        
+        body.classList.toggle('is-on');
+    }
+
+    // --- Physics Engine ---
 
     /**
-     * Animates the cord returning to the base position using a simple requestAnimationFrame loop
+     * Simulates elastic spring physics to bounce the cord back to its rest position.
      */
-    function snapBack() {
-        // A simple easing formula to make it snap back smoothly
-        currentY -= (currentY - baseKnobY) * 0.3;
-        
-        updateCordSVG(currentY);
+    function springPhysics() {
+        if (isDragging) return; // Stop if user grabbed it again
 
-        // Continue animating until it's very close to the base
-        if (currentY > baseKnobY + 0.5) {
-            requestAnimationFrame(snapBack);
+        const stiffness = 0.15;  // How hard the spring pulls back
+        const damping = 0.82;    // How fast it loses energy (friction)
+
+        // Calculate force (distance from rest * stiffness)
+        const forceX = (restKnobX - knobX) * stiffness;
+        const forceY = (restKnobY - knobY) * stiffness;
+
+        // Apply force to velocity
+        vx += forceX;
+        vy += forceY;
+
+        // Apply damping
+        vx *= damping;
+        vy *= damping;
+
+        // Apply velocity to position
+        knobX += vx;
+        knobY += vy;
+
+        renderCord();
+
+        // Continue loop if it's still moving significantly
+        if (Math.abs(vx) > 0.01 || Math.abs(vy) > 0.01 || Math.abs(knobX - restKnobX) > 0.01 || Math.abs(knobY - restKnobY) > 0.01) {
+            requestAnimationFrame(springPhysics);
         } else {
-            // Ensure it rests exactly at the base
-            currentY = baseKnobY;
-            updateCordSVG(currentY);
+            // Settle exactly at rest
+            knobX = restKnobX;
+            knobY = restKnobY;
+            renderCord();
         }
     }
 
-    // Attach Event Listeners for both Mouse and Touch
+    // Event Listeners
     cordHitArea.addEventListener('mousedown', startDrag);
     document.addEventListener('mousemove', drag);
     document.addEventListener('mouseup', endDrag);
@@ -103,4 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cordHitArea.addEventListener('touchstart', startDrag, { passive: false });
     document.addEventListener('touchmove', drag, { passive: false });
     document.addEventListener('touchend', endDrag);
+
+    // Initial render
+    renderCord();
 });

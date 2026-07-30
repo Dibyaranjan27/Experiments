@@ -7,49 +7,55 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <!-- The surrounding inspirational texts that reveal when the light turns on -->
-    <div class="inspirational-texts">
-        <span class="text word-1">imagine</span>
-        <span class="text word-2">create</span>
-        <span class="text word-3">innovation</span>
-        <span class="text word-4">inspire</span>
-        <span class="text word-5">enjoy</span>
-    </div>
-
-    <!-- The main scene containing the bulb and the pull cord -->
+    
     <div class="scene">
-        <!-- SVG for the lightbulb -->
-        <svg class="bulb" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
-            <!-- Glowing aura behind the bulb (visible when on) -->
-            <circle class="bulb-glow" cx="50" cy="50" r="40" />
-            
-            <!-- The glass part of the bulb -->
-            <path class="bulb-glass" d="M30,85 C10,70 10,30 30,15 C50,0 70,0 70,15 C90,30 90,70 70,85 C65,95 65,100 65,100 L35,100 C35,100 35,95 30,85 Z" />
-            
-            <!-- Filament inside the bulb -->
-            <path class="filament" d="M40,100 L40,70 L50,60 L60,70 L60,100" fill="none" stroke-width="2" />
-            
-            <!-- The metal base of the bulb -->
-            <rect class="bulb-base" x="35" y="100" width="30" height="20" rx="2" />
-            <line class="base-thread" x1="35" y1="105" x2="65" y2="105" />
-            <line class="base-thread" x1="35" y1="110" x2="65" y2="110" />
-            <line class="base-thread" x1="35" y1="115" x2="65" y2="115" />
-            
-            <!-- Bottom contact point -->
-            <path class="bulb-contact" d="M40,120 L60,120 C60,125 55,130 50,130 C45,130 40,125 40,120 Z" />
-        </svg>
+        <!-- The single text that changes and sits above the bulb -->
+        <div class="inspirational-text-container">
+            <span id="magic-word" class="text">imagine</span>
+        </div>
 
-        <!-- SVG for the interactive pull cord -->
-        <!-- We use a separate SVG so it can hang directly below the bulb and we can manipulate its path -->
-        <svg class="cord-svg" viewBox="0 0 20 150" xmlns="http://www.w3.org/2000/svg">
-            <!-- The cord itself -->
-            <line id="cord-line" x1="10" y1="0" x2="10" y2="80" stroke-width="2" stroke="#555" />
-            <!-- The pull handle/knob at the end of the cord -->
-            <circle id="cord-knob" cx="10" cy="80" r="5" fill="#333" />
-            
-            <!-- An invisible, thicker hit area so it's easier to grab with the mouse/finger -->
-            <line id="cord-hit-area" x1="10" y1="0" x2="10" y2="100" stroke-width="20" stroke="transparent" />
-        </svg>
+        <div class="bulb-container">
+            <!-- Glowing aura (visible when on) -->
+            <div class="bulb-glow"></div>
+
+            <svg class="bulb-svg" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
+                <!-- Inner structure/Filament stem -->
+                <path class="bulb-inner" d="M45,90 L45,65 L50,55 L55,65 L55,90 Z" />
+                <path class="filament" d="M45,65 L35,50 M55,65 L65,50 M35,50 L65,50" />
+                
+                <!-- Main Glass Shape -->
+                <!-- We use a path to get that specific wide, rounded top that tapers down -->
+                <path class="bulb-glass" d="M20,40 C20,10 80,10 80,40 C80,60 65,75 60,90 L40,90 C35,75 20,60 20,40 Z" />
+                
+                <!-- Shiny Reflection on the Glass -->
+                <path class="bulb-reflection" d="M25,40 C25,20 40,15 50,15" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="3" stroke-linecap="round" />
+
+                <!-- Metal Base -->
+                <rect class="base-main" x="38" y="90" width="24" height="20" rx="1" />
+                <line class="base-line" x1="38" y1="94" x2="62" y2="94" />
+                <line class="base-line" x1="38" y1="99" x2="62" y2="99" />
+                <line class="base-line" x1="38" y1="104" x2="62" y2="104" />
+                
+                <!-- Bottom Contact -->
+                <path class="base-bottom" d="M42,110 L58,110 C58,114 54,117 50,117 C46,117 42,114 42,110 Z" />
+            </svg>
+        </div>
+
+        <!-- The Elastic Cord Container -->
+        <div class="cord-container">
+            <!-- We use an SVG path to allow it to bend elastically -->
+            <svg class="cord-svg" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMin meet">
+                <!-- The cord path -->
+                <!-- M = start, Q = curve control point, end point -->
+                <path id="cord-path" d="M50,0 Q50,50 50,100" fill="none" stroke="var(--cord-color)" stroke-width="2" stroke-linecap="round" />
+                
+                <!-- The knob at the end -->
+                <circle id="cord-knob" cx="50" cy="100" r="4" fill="var(--cord-color)" />
+                
+                <!-- Invisible hit area for easier grabbing -->
+                <circle id="cord-hit-area" cx="50" cy="100" r="30" fill="transparent" style="cursor: grab;" />
+            </svg>
+        </div>
     </div>
 
     <script src="script.js"></script>
