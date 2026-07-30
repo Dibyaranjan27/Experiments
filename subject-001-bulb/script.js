@@ -37,16 +37,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /**
      * Updates the SVG path and knob position.
-     * Uses a Quadratic Bezier Curve (Q) to simulate bending.
+     * A real string pulled taut forms a perfectly straight line from its anchor.
      */
     function renderCord() {
-        // Control point calculation: 
-        // We pull the control point slightly in the direction of the drag to create a curve
-        const controlX = startX + (knobX - startX) * 0.8;
-        const controlY = startY + (knobY - startY) * 0.5;
-
-        // Path: Move to start -> Curve to knob via control point
-        const pathData = `M${startX},${startY} Q${controlX},${controlY} ${knobX},${knobY}`;
+        // Path: Move to start -> Line directly to knob
+        const pathData = `M${startX},${startY} L${knobX},${knobY}`;
         cordPath.setAttribute('d', pathData);
 
         // Update knob circle and hit area
