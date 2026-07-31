@@ -38,9 +38,9 @@ container.addEventListener('mousedown', (e) => {
 
 window.addEventListener('mousemove', (e) => {
     if (!isDragging) {
-        // Map mouseX to tilt (-15 to 15 degrees)
+        // Map mouseX to tilt (-90 to 90 degrees) to allow pouring
         const normalizedX = (e.clientX / window.innerWidth) * 2 - 1;
-        targetTilt = normalizedX * 15;
+        targetTilt = normalizedX * 90;
         return;
     }
     
@@ -129,20 +129,38 @@ function physicsLoop(time) {
     liquidAngle += liquidAngularVelocity;
     
     // 4. Spilling Mechanic
-    if (Math.abs(liquidAngle) > 40 && liquidVolume < MAX_VOLUME) {
-        const sign = Math.sign(liquidAngle);
-        liquidAngle = sign * 40; // Cap visual angle
+    // Liquid surface angle relative to the glass bowl
+    const relativeLiquidAngle = -bowlAngle + liquidAngle;
+    
+    // Threshold depends on volume. If 50% full, it needs a sharp tilt (~60-70deg) to reach the rim.
+    // If it's nearly empty (liquidVolume = 90%), it needs almost 90deg tilt.
+    const spillThreshold = 60 + (liquidVolume - 50); 
+    
+    if (Math.abs(relativeLiquidAngle) > spillThreshold && liquidVolume < MAX_VOLUME) {
+        const sign = Math.sign(relativeLiquidAngle);
         
         // Decrease volume
         liquidVolume += 0.2;
         liquid.style.setProperty('--liquid-top', `${liquidVolume}%`);
         
-        // Spill particles from the lower rim
-        // When angle is positive, left side of liquid is UP, so it spills from the left (dir = -1)
-        const dir = sign * -1; 
-        const spawnX = currentX + window.innerWidth/2 + (dir * 100); 
-        const spawnY = currentY + window.innerHeight/2 - 150; // top rim
-        spawnParticle(spawnX, spawnY, velocityX * 0.5 + dir * 10, velocityY * 0.5 - 10);
+        // Calculate the exact world position of the rim
+        const bowlRad = bowlAngle * Math.PI / 180;
+        // The rim is at (0, -140) relative to bowl center
+        const rimOffsetX = 140 * Math.sin(bowlRad);
+        const rimOffsetY = -140 * Math.cos(bowlRad);
+        
+        // Offset to the left or right edge of the rim based on spill direction
+        const spillEdgeX = rimOffsetX + (sign * 30 * Math.cos(bowlRad));
+        const spillEdgeY = rimOffsetY + (sign * 30 * Math.sin(bowlRad));
+        
+        const spawnX = currentX + window.innerWidth/2 + spillEdgeX;
+        const spawnY = currentY + window.innerHeight/2 + spillEdgeY;
+        
+        // Particles shoot outwards from the tilted rim
+        const pVx = Math.sin(bowlRad) * 10 + (Math.random() - 0.5) * 5;
+        const pVy = -Math.cos(bowlRad) * 10 + (Math.random() - 0.5) * 5;
+        
+        spawnParticle(spawnX, spawnY, velocityX * 0.2 + pVx, velocityY * 0.2 + pVy);
     }
     
     // 5. Visual Rotation
