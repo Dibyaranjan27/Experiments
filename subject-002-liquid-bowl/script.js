@@ -1,39 +1,37 @@
 const container = document.getElementById('bowl-container');
 const bowl = document.getElementById('bowl');
-const liquid = document.getElementById('liquid');
-const scene = document.getElementById('scene');
+const liquidSvg = document.getElementById('liquid-svg');
+const liquidPath = document.getElementById('liquid-path');
 
-// Physics state
+// State
 let isDragging = false;
 let startX = 0, startY = 0;
 let currentX = 0, currentY = 0;
 let velocityX = 0, velocityY = 0;
-
-// Liquid simulation state
-let liquidAngle = 0;
-let liquidAngularVelocity = 0;
-const SPRING_CONSTANT = 0.05; // Pull back to 0
-const DAMPING = 0.92; // Settle speed
+let prevVelocityX = 0;
 
 // Bowl tilt state
 let bowlAngle = 0;
 let targetTilt = 0;
 let currentTilt = 0;
 
-// Liquid volume state
+// Liquid volume and wave state
 let liquidVolume = 50; // starts at 50% (from top)
-const MAX_VOLUME = 90; // practically empty
+const MAX_VOLUME = 95;
+let slosh = 0;
+let sloshVelocity = 0;
 
-// Visual state
-let hue = 0;
-let lastTime = performance.now();
-
-// Drag Event Listeners
+// 1. Drag & Drop interactions
 container.addEventListener('mousedown', (e) => {
     isDragging = true;
     startX = e.clientX - currentX;
     startY = e.clientY - currentY;
-    container.style.transition = 'none';
+    container.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mouseup', () => {
+    isDragging = false;
+    container.style.cursor = 'grab';
 });
 
 window.addEventListener('mousemove', (e) => {
@@ -50,141 +48,160 @@ window.addEventListener('mousemove', (e) => {
     currentX = e.clientX - startX;
     currentY = e.clientY - startY;
     
+    // Calculate instantaneous velocity
     velocityX = currentX - prevX;
     velocityY = currentY - prevY;
+    
+    container.style.left = `calc(50% + ${currentX}px)`;
+    container.style.top = `calc(50% + ${currentY}px)`;
 });
 
-window.addEventListener('mouseup', () => {
-    isDragging = false;
-});
-
-// Particle Spawning (Spilling)
-function spawnParticle(x, y, vX, vY) {
-    const el = document.createElement('div');
-    el.classList.add('particle');
+// 2. Particle Spilling System
+function spawnParticle(x, y, vx, vy) {
+    const particle = document.createElement('div');
+    particle.className = 'particle';
     
-    const size = 10 + Math.random() * 15;
-    el.style.width = `${size}px`;
-    el.style.height = `${size}px`;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.setProperty('--hue', `${hue}deg`);
+    const size = Math.random() * 10 + 5;
+    particle.style.width = `${size}px`;
+    particle.style.height = `${size}px`;
     
-    scene.appendChild(el);
+    // Get current hue from CSS variable
+    const hue = getComputedStyle(document.body).getPropertyValue('--hue') || '0deg';
+    particle.style.setProperty('--hue', hue);
+    
+    particle.style.left = `${x}px`;
+    particle.style.top = `${y}px`;
+    
+    document.body.appendChild(particle);
     
     let px = x;
     let py = y;
-    let pvx = vX + (Math.random() - 0.5) * 10;
-    let pvy = vY - Math.random() * 15 - 5;
+    let pvx = vx;
+    let pvy = vy;
     
     function animateParticle() {
         pvy += 0.5; // Gravity
         px += pvx;
         py += pvy;
         
-        el.style.left = `${px}px`;
-        el.style.top = `${py}px`;
+        particle.style.left = `${px}px`;
+        particle.style.top = `${py}px`;
         
-        if (py > window.innerHeight + 100) {
-            el.remove();
-        } else {
+        if (py < window.innerHeight + 50) {
             requestAnimationFrame(animateParticle);
+        } else {
+            particle.remove();
         }
     }
+    
     requestAnimationFrame(animateParticle);
 }
 
-// Main Physics Loop
+// 3. Physics Loop
 function physicsLoop(time) {
-    const dt = time - lastTime;
-    lastTime = time;
-    
-    // 1. Color shifting over time
-    hue = (hue + dt * 0.05) % 360;
-    liquid.style.setProperty('--hue', `${hue}deg`);
-    
-    // 2. Drag physics
+    // Friction for container velocity
     if (!isDragging) {
         velocityX *= 0.9;
         velocityY *= 0.9;
+        
         currentX += velocityX;
         currentY += velocityY;
         
-        // Bounce off walls
-        const boundX = window.innerWidth / 2 - 150;
-        const boundY = window.innerHeight / 2 - 150;
-        if (currentX < -boundX) { currentX = -boundX; velocityX *= -0.5; }
-        if (currentX > boundX) { currentX = boundX; velocityX *= -0.5; }
-        if (currentY < -boundY) { currentY = -boundY; velocityY *= -0.5; }
-        if (currentY > boundY) { currentY = boundY; velocityY *= -0.5; }
+        container.style.left = `calc(50% + ${currentX}px)`;
+        container.style.top = `calc(50% + ${currentY}px)`;
     }
+
+    // 4. Fluid Dynamics (Wave math)
+    const accelerationX = velocityX - prevVelocityX;
+    prevVelocityX = velocityX;
+
+    // The water wants to slosh opposite to acceleration
+    sloshVelocity += accelerationX * 1.5;
     
-    container.style.transform = `translate(calc(-50% + ${currentX}px), calc(-50% + ${currentY}px))`;
+    // Spring physics for the wave
+    sloshVelocity -= slosh * 0.1; // Spring stiffness
+    sloshVelocity *= 0.85; // Dampening
+    slosh += sloshVelocity;
+
+    // Limit maximum slosh height to prevent breaking the SVG bounds
+    if (slosh > 150) slosh = 150;
+    if (slosh < -150) slosh = -150;
+
+    // Base liquid level mapping (50% = 300, 100% = 450)
+    const baseWaterY = 150 + (liquidVolume * 3);
     
-    // 3. Slosh Physics
-    const targetAngle = -velocityX * 0.8; 
-    const force = (targetAngle - liquidAngle) * SPRING_CONSTANT;
-    liquidAngularVelocity += force;
-    liquidAngularVelocity *= DAMPING;
-    liquidAngle += liquidAngularVelocity;
+    // Calculate the SVG path points
+    const leftY = baseWaterY - slosh;
+    const rightY = baseWaterY + slosh;
     
-    // 4. Spilling Mechanic
-    // Liquid surface angle relative to the glass bowl
-    const relativeLiquidAngle = -bowlAngle + liquidAngle;
+    // Make the center crest/dip violently during high slosh velocity
+    // Random idle ripples added using time
+    const idleRipple = Math.sin(time * 0.003) * 5;
+    const centerY = baseWaterY + (Math.abs(sloshVelocity) * 1.5) + idleRipple;
+
+    // Draw the SVG wave
+    liquidPath.setAttribute('d', `M 0,${leftY} Q 300,${centerY} 600,${rightY} L 600,600 L 0,600 Z`);
+
+    // 5. Visual Rotation & Idle Animation
+    const idleTime = time * 0.001;
+    let idleBowlAngle = Math.sin(idleTime * Math.PI * 2 / 5) * 10;
     
-    // Threshold depends on volume. If 50% full, it needs a sharp tilt (~60-70deg) to reach the rim.
-    // If it's nearly empty (liquidVolume = 90%), it needs almost 90deg tilt.
-    const spillThreshold = 60 + (liquidVolume - 50); 
+    currentTilt += (targetTilt - currentTilt) * 0.05;
     
-    if (Math.abs(relativeLiquidAngle) > spillThreshold && liquidVolume < MAX_VOLUME) {
-        const sign = Math.sign(relativeLiquidAngle);
+    if (isDragging) {
+        idleBowlAngle = 0;
+    }
+
+    bowlAngle = (velocityX * 0.2) + currentTilt + idleBowlAngle;
+    bowl.style.transform = `rotate(${bowlAngle}deg)`;
+    
+    // Keep the SVG liquid level with gravity by counter-rotating it
+    liquidSvg.style.transform = `translate(-50%, -50%) rotate(${-bowlAngle}deg)`;
+
+    // 6. Spilling Mechanic
+    // Evaluate if the rim dips below the fluid surface inside the SVG coordinate space.
+    const bowlRad = bowlAngle * Math.PI / 180;
+    
+    // The rim is at distance 150 straight up in bowl coordinates
+    // When the SVG is rotated by -bowlAngle, the rim is effectively rotated by +bowlAngle in SVG space
+    const rimX = 300 + 150 * Math.sin(bowlRad);
+    const rimY = 300 - 150 * Math.cos(bowlRad);
+    
+    // Calculate the lowest edge of the rim based on tilt direction
+    const sign = Math.sign(bowlAngle) || 1;
+    // Rim width is approx 140 (radius 70)
+    const spillPointX = rimX + 70 * Math.cos(bowlRad) * sign;
+    const spillPointY = rimY + 70 * Math.sin(bowlRad) * sign;
+
+    // Evaluate the Bezier curve Y at spillPointX
+    // X(t) = 600 * t => t = X / 600
+    // Clamp t between 0 and 1
+    const t = Math.max(0, Math.min(1, spillPointX / 600));
+    // Y(t) = (1-t)^2 * leftY + 2*(1-t)*t * centerY + t^2 * rightY
+    const surfaceY = Math.pow(1 - t, 2) * leftY + 2 * (1 - t) * t * centerY + Math.pow(t, 2) * rightY;
+
+    // If the rim's lowest point is BELOW the fluid surface (i.e. Y is greater), water pours out!
+    if (spillPointY > surfaceY && liquidVolume < MAX_VOLUME) {
+        liquidVolume += 0.3; // Deplete water
         
-        // Decrease volume
-        liquidVolume += 0.2;
-        liquid.style.setProperty('--liquid-top', `${liquidVolume}%`);
-        
-        // Calculate the exact world position of the rim
-        const bowlRad = bowlAngle * Math.PI / 180;
-        // The rim is at (0, -140) relative to bowl center
-        const rimOffsetX = 140 * Math.sin(bowlRad);
-        const rimOffsetY = -140 * Math.cos(bowlRad);
-        
-        // Offset to the left or right edge of the rim based on spill direction
-        const spillEdgeX = rimOffsetX + (sign * 30 * Math.cos(bowlRad));
-        const spillEdgeY = rimOffsetY + (sign * 30 * Math.sin(bowlRad));
-        
-        const spawnX = currentX + window.innerWidth/2 + spillEdgeX;
-        const spawnY = currentY + window.innerHeight/2 + spillEdgeY;
-        
-        // Particles shoot outwards from the tilted rim
+        // Find exact world coordinates for particle spawning
+        const spawnX = currentX + window.innerWidth/2 + (spillPointX - 300) * Math.cos(-bowlRad) - (spillPointY - 300) * Math.sin(-bowlRad);
+        const spawnY = currentY + window.innerHeight/2 + (spillPointX - 300) * Math.sin(-bowlRad) + (spillPointY - 300) * Math.cos(-bowlRad);
+
+        // Particles shoot outwards based on tilt
         const pVx = Math.sin(bowlRad) * 10 + (Math.random() - 0.5) * 5;
         const pVy = -Math.cos(bowlRad) * 10 + (Math.random() - 0.5) * 5;
         
         spawnParticle(spawnX, spawnY, velocityX * 0.2 + pVx, velocityY * 0.2 + pVy);
     }
     
-    // 5. Visual Rotation
-    // Idle animation (5s period)
-    const idleTime = time * 0.001;
-    let idleBowlAngle = Math.sin(idleTime * Math.PI * 2 / 5) * 15;
-    let idleLiquidAngle = Math.sin(idleTime * Math.PI * 2 / 5) * -20;
-    
-    // Smoothly approach target tilt
-    currentTilt += (targetTilt - currentTilt) * 0.05;
-    
-    // Reduce idle animation if user is dragging or tilting heavily
-    if (isDragging) {
-        idleBowlAngle = 0;
-        idleLiquidAngle = 0;
-    }
-
-    bowlAngle = (velocityX * 0.2) + currentTilt + idleBowlAngle;
-    bowl.style.transform = `rotate(${bowlAngle}deg)`;
-    
-    const totalLiquidAngle = liquidAngle + idleLiquidAngle;
-    liquid.style.transform = `rotate(${totalLiquidAngle - bowlAngle}deg)`;
-    
     requestAnimationFrame(physicsLoop);
 }
+
+// Global Hue shifting
+setInterval(() => {
+    const currentHue = parseInt(getComputedStyle(document.body).getPropertyValue('--hue') || '0');
+    document.body.style.setProperty('--hue', `${(currentHue + 1) % 360}deg`);
+}, 100);
 
 requestAnimationFrame(physicsLoop);

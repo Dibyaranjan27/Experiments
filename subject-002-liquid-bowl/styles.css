@@ -93,8 +93,8 @@ body {
     transform: translateX(-50%);
     width: 140px;
     height: 40px;
-    border: 4px solid rgba(255, 255, 255, 0.3);
-    border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+    border: 8px solid rgba(255, 255, 255, 0.4);
+    border-bottom: 3px solid rgba(255, 255, 255, 0.15);
     border-radius: 50%;
     box-sizing: border-box;
     pointer-events: none;
@@ -108,27 +108,20 @@ body {
     border-radius: 50%;
 }
 
-.liquid {
+.liquid-svg {
     position: absolute;
-    top: var(--liquid-top, 50%);
-    left: -20px;
-    right: -20px;
-    bottom: -50px;
-    background: #41c1fb;
-    filter: drop-shadow(0 0 80px #41c1fb) hue-rotate(var(--hue, 0deg));
-    transform-origin: top center;
-    transition: top 0.3s ease-out;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 600px;
+    height: 600px;
+    pointer-events: none;
+    /* We will use JS to rotate the SVG itself to keep it level with gravity */
 }
 
-.liquid::before {
-    content: '';
-    position: absolute;
-    top: -20px;
-    left: 0;
-    width: 100%;
-    height: 40px;
-    background: #1fa2ff;
-    border-radius: 50%;
+#liquid-path {
+    fill: #41c1fb;
+    filter: drop-shadow(0 0 60px #41c1fb) hue-rotate(var(--hue, 0deg));
 }
 
 .particle {
