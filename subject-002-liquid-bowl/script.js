@@ -17,6 +17,8 @@ const DAMPING = 0.92; // Settle speed
 
 // Bowl tilt state
 let bowlAngle = 0;
+let targetTilt = 0;
+let currentTilt = 0;
 
 // Liquid volume state
 let liquidVolume = 50; // starts at 50% (from top)
@@ -35,7 +37,12 @@ container.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
+    if (!isDragging) {
+        // Map mouseX to tilt (-15 to 15 degrees)
+        const normalizedX = (e.clientX / window.innerWidth) * 2 - 1;
+        targetTilt = normalizedX * 15;
+        return;
+    }
     
     const prevX = currentX;
     const prevY = currentY;
@@ -133,15 +140,31 @@ function physicsLoop(time) {
         // Spill particles from the lower rim
         // When angle is positive, left side of liquid is UP, so it spills from the left (dir = -1)
         const dir = sign * -1; 
-        const spawnX = currentX + window.innerWidth/2 + (dir * 130); 
-        const spawnY = currentY + window.innerHeight/2 - 30;
+        const spawnX = currentX + window.innerWidth/2 + (dir * 100); 
+        const spawnY = currentY + window.innerHeight/2 - 150; // top rim
         spawnParticle(spawnX, spawnY, velocityX * 0.5 + dir * 10, velocityY * 0.5 - 10);
     }
     
     // 5. Visual Rotation
-    bowlAngle = velocityX * 0.2;
+    // Idle animation (5s period)
+    const idleTime = time * 0.001;
+    let idleBowlAngle = Math.sin(idleTime * Math.PI * 2 / 5) * 15;
+    let idleLiquidAngle = Math.sin(idleTime * Math.PI * 2 / 5) * -20;
+    
+    // Smoothly approach target tilt
+    currentTilt += (targetTilt - currentTilt) * 0.05;
+    
+    // Reduce idle animation if user is dragging or tilting heavily
+    if (isDragging) {
+        idleBowlAngle = 0;
+        idleLiquidAngle = 0;
+    }
+
+    bowlAngle = (velocityX * 0.2) + currentTilt + idleBowlAngle;
     bowl.style.transform = `rotate(${bowlAngle}deg)`;
-    liquid.style.transform = `rotate(${liquidAngle - bowlAngle}deg)`;
+    
+    const totalLiquidAngle = liquidAngle + idleLiquidAngle;
+    liquid.style.transform = `rotate(${totalLiquidAngle - bowlAngle}deg)`;
     
     requestAnimationFrame(physicsLoop);
 }
