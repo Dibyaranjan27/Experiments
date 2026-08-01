@@ -20,21 +20,23 @@ const fragmentShaderSource = `
     }
 
     // Voronoi distance function (returns distance to cell border)
-    float voronoi(vec2 x, float time_offset) {
+    float voronoi(vec2 x) {
         vec2 n = floor(x);
         vec2 f = fract(x);
         
         float m_dist1 = 8.0;
         float m_dist2 = 8.0;
         
-        for (int j = -1; j <= 1; j++) {
-            for (int i = -1; i <= 1; i++) {
+        // Search a 5x5 neighborhood to allow points to wander freely and break the grid
+        for (int j = -2; j <= 2; j++) {
+            for (int i = -2; i <= 2; i++) {
                 vec2 g = vec2(float(i), float(j));
                 vec2 o = hash2(n + g);
-                // Animate point
-                o = 0.5 + 0.5 * sin(u_time * 0.5 + time_offset + 6.2831 * o);
+                
+                // Animate point with a wide amplitude (1.2) to completely destroy grid alignment
+                o = 0.5 + 1.2 * sin(u_time * 0.4 + 6.2831 * o);
                 vec2 r = g + o - f;
-                float d = length(r); // Use true length for uniform line thickness
+                float d = length(r); 
                 
                 if (d < m_dist1) {
                     m_dist2 = m_dist1;
@@ -53,36 +55,37 @@ const fragmentShaderSource = `
         uv.x *= u_resolution.x / u_resolution.y;
         
         // Scale of the cells
-        uv *= 5.0; 
+        uv *= 4.0; 
         
-        // Domain Warping: distort the UV space with sine waves to make lines curvy and organic
+        // Domain Warping: smooth, low-frequency distortion for organic curves
         vec2 warp = vec2(
-            sin(uv.y * 3.0 + u_time * 0.4) * 0.2 + sin(uv.x * 5.0 - u_time * 0.2) * 0.1,
-            cos(uv.x * 3.0 + u_time * 0.4) * 0.2 + cos(uv.y * 5.0 - u_time * 0.2) * 0.1
+            sin(uv.y * 2.0 + u_time * 0.3) * 0.3,
+            cos(uv.x * 2.0 + u_time * 0.3) * 0.3
         );
         uv += warp;
         
-        // Compute caustics
-        float v = voronoi(uv, 0.0);
-        // Compute a shadow layer slightly offset in time and space
-        float v_shadow = voronoi(uv + vec2(0.3, 0.3), 2.0);
+        // Compute main caustic web
+        float v = voronoi(uv);
         
-        // Palette matching the reference image
-        vec3 baseColor = vec3(0.3, 0.63, 0.84);     // #4ca1d5 (Medium Blue)
+        // Compute a drop-shadow layer by physically shifting the exact same pattern
+        float v_shadow = voronoi(uv - vec2(0.12, -0.12));
+        
+        // Palette matching the stylized reference image
+        vec3 baseColor = vec3(0.3, 0.63, 0.84);     // Medium Blue
         vec3 shadowColor = vec3(0.15, 0.45, 0.65);  // Darker Blue
         vec3 lineColor = vec3(0.85, 0.95, 1.0);     // Light Cyan/White
         
-        // Mix shadow
-        float shadowMask = smoothstep(0.07, 0.0, v_shadow);
-        vec3 color = mix(baseColor, shadowColor, shadowMask * 0.4);
+        // Dynamically vary the line thickness using noise to mimic hand-drawn/organic lines
+        float thickNoise = sin(uv.x * 7.0) * cos(uv.y * 7.0) * 0.02;
+        float threshold = 0.06 + thickNoise;
         
-        // Mix main lines
-        float lineMask = smoothstep(0.04, 0.0, v);
+        // Mix shadow (Sharp edge for vector look)
+        float shadowMask = smoothstep(threshold + 0.03, threshold - 0.03, v_shadow);
+        vec3 color = mix(baseColor, shadowColor, shadowMask * 0.6);
+        
+        // Mix main lines (Sharp edge for vector look)
+        float lineMask = smoothstep(threshold + 0.015, threshold - 0.015, v);
         color = mix(color, lineColor, lineMask);
-        
-        // Soft centers
-        float centerMask = smoothstep(0.1, 0.6, v);
-        color = mix(color, baseColor * 1.2, centerMask * 0.3);
         
         gl_FragColor = vec4(color, 1.0);
     }
