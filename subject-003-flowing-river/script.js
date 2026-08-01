@@ -54,8 +54,8 @@ const fragmentShaderSource = `
         // Scroll the river towards the viewer (down the screen)
         uv.y += u_time * 0.3;
         
-        // Scale
-        uv *= 5.0; 
+        // Scale to make the texture cells smaller
+        uv *= 18.0; 
         
         // Compute web
         float v = caustic(uv);

@@ -11,11 +11,11 @@ body, html {
 
 #river-container {
     position: absolute;
-    top: -50%;
+    top: -20%;
     left: -50%;
     width: 200%;
     height: 200%;
-    transform: rotateX(60deg);
+    transform: rotateX(68deg);
     transform-origin: center center;
     pointer-events: none; /* Let clicks pass to canvas */
 }
