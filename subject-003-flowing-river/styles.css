@@ -17,10 +17,6 @@ canvas {
     height: 100%;
 }
 
-#bg-canvas {
-    z-index: 1;
-}
-
 #water-canvas {
     z-index: 2;
     pointer-events: auto;
