@@ -1,23 +1,143 @@
+// --- WebGL Background Setup (Caustics) ---
+const bgCanvas = document.getElementById('bg-canvas');
+const gl = bgCanvas.getContext('webgl');
+
+const vertexShaderSource = `
+    attribute vec2 a_position;
+    void main() {
+        gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+`;
+
+const fragmentShaderSource = `
+    precision mediump float;
+    uniform vec2 u_resolution;
+    uniform float u_time;
+
+    // Hash function for random noise
+    vec2 hash2(vec2 p) {
+        return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);
+    }
+
+    // Voronoi distance function (returns distance to cell border)
+    float voronoi(vec2 x, float time_offset) {
+        vec2 n = floor(x);
+        vec2 f = fract(x);
+        
+        float m_dist1 = 8.0;
+        float m_dist2 = 8.0;
+        
+        for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+                vec2 g = vec2(float(i), float(j));
+                vec2 o = hash2(n + g);
+                // Animate point
+                o = 0.5 + 0.5 * sin(u_time * 0.5 + time_offset + 6.2831 * o);
+                vec2 r = g + o - f;
+                float d = dot(r, r);
+                
+                if (d < m_dist1) {
+                    m_dist2 = m_dist1;
+                    m_dist1 = d;
+                } else if (d < m_dist2) {
+                    m_dist2 = d;
+                }
+            }
+        }
+        // Return distance difference between 1st and 2nd closest points (forms borders)
+        return m_dist2 - m_dist1; 
+    }
+
+    void main() {
+        vec2 uv = gl_FragCoord.xy / u_resolution.xy;
+        uv.x *= u_resolution.x / u_resolution.y;
+        
+        // Scale of the cells
+        uv *= 5.0; 
+        
+        // Compute caustics
+        float v = voronoi(uv, 0.0);
+        // Compute a shadow layer slightly offset in time and space
+        float v_shadow = voronoi(uv + vec2(0.3, 0.3), 2.0);
+        
+        // Palette matching the reference image
+        vec3 baseColor = vec3(0.3, 0.63, 0.84);     // #4ca1d5 (Medium Blue)
+        vec3 shadowColor = vec3(0.15, 0.45, 0.65);  // Darker Blue
+        vec3 lineColor = vec3(0.85, 0.95, 1.0);     // Light Cyan/White
+        
+        // Mix shadow
+        float shadowMask = smoothstep(0.08, 0.0, v_shadow);
+        vec3 color = mix(baseColor, shadowColor, shadowMask * 0.4);
+        
+        // Mix main lines
+        float lineMask = smoothstep(0.08, 0.0, v);
+        color = mix(color, lineColor, lineMask);
+        
+        // Soft centers
+        float centerMask = smoothstep(0.1, 0.6, v);
+        color = mix(color, baseColor * 1.2, centerMask * 0.3);
+        
+        gl_FragColor = vec4(color, 1.0);
+    }
+`;
+
+function compileShader(gl, source, type) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+    }
+    return shader;
+}
+
+const program = gl.createProgram();
+gl.attachShader(program, compileShader(gl, vertexShaderSource, gl.VERTEX_SHADER));
+gl.attachShader(program, compileShader(gl, fragmentShaderSource, gl.FRAGMENT_SHADER));
+gl.linkProgram(program);
+gl.useProgram(program);
+
+const positionBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1.0, -1.0,   1.0, -1.0,  -1.0,  1.0,
+    -1.0,  1.0,   1.0, -1.0,   1.0,  1.0
+]), gl.STATIC_DRAW);
+
+const positionLocation = gl.getAttribLocation(program, "a_position");
+gl.enableVertexAttribArray(positionLocation);
+gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
+const timeLocation = gl.getUniformLocation(program, "u_time");
+
+// --- 2D Interaction Canvas Setup (Ripples & Wakes) ---
 const canvas = document.getElementById('water-canvas');
 const ctx = canvas.getContext('2d');
 
 let width, height;
 function resize() {
-    width = canvas.width = window.innerWidth;
-    height = canvas.height = window.innerHeight;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    
+    canvas.width = width;
+    canvas.height = height;
+    
+    bgCanvas.width = width;
+    bgCanvas.height = height;
+    
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(resolutionLocation, width, height);
 }
 window.addEventListener('resize', resize);
 resize();
 
 const colors = {
-    bg: '#E8E2D6',     // Light cream
-    flow: '#DFD8CB',   // Slightly darker cream for background flow lines
-    outer: '#A6C1CB',  // Light blue
-    mid: '#587E98',    // Medium blue
-    inner: '#273C5A'   // Deep navy
+    outer: 'rgba(255, 255, 255, 0.8)', // bright caustic line
+    mid: 'rgba(196, 228, 244, 0.7)',   // light cyan
+    inner: 'rgba(255, 255, 255, 0.5)'  // fainter white
 };
 
-// Array to track all active ripples/wakes
 let ripples = [];
 
 class Ripple {
@@ -26,44 +146,34 @@ class Ripple {
         this.y = y;
         this.age = 0;
         
-        // Wakes last a bit longer and are smaller. Clicks are large.
-        // User requested "a little long lasting" for wakes (200-300 frames is ~3-5 seconds)
-        this.maxAge = isWake ? 250 + Math.random() * 100 : 150 + Math.random() * 50;
+        this.maxAge = isWake ? 200 + Math.random() * 80 : 150 + Math.random() * 50;
         this.maxRadius = isWake ? 60 + Math.random() * 30 : 180 + Math.random() * 40;
         this.isWake = isWake;
         
-        // Random seeds to ensure each ripple wobbles uniquely
         this.noiseSeed = Math.random() * 1000;
-        this.numPoints = 120; // Resolution of the circle
+        this.numPoints = 120;
     }
 
     draw(ctx, time) {
-        const progress = this.age / this.maxAge; // 0 to 1
-        
-        // Easing function for expansion: fast at start, slowing down
+        const progress = this.age / this.maxAge; 
         const scale = 1 - Math.pow(1 - progress, 3);
         const currentRadius = this.maxRadius * scale;
         
-        // Fade out smoothly at the end of life
         let alpha = 1;
-        if (progress > 0.6) {
-            alpha = 1 - ((progress - 0.6) / 0.4);
+        if (progress > 0.5) {
+            alpha = 1 - ((progress - 0.5) / 0.5);
         }
 
         ctx.save();
         ctx.globalAlpha = alpha;
         
-        // Draw the 3 distinct color bands found in the reference image
-        
-        // Outer layer (Light Blue)
+        // Draw caustic rings (strokes only, no fill, to overlay on the WebGL background)
         this.drawWobblyCircle(ctx, currentRadius, colors.outer, time, 0);
         
-        // Mid layer (Medium Blue)
         if (currentRadius > 15) {
             this.drawWobblyCircle(ctx, currentRadius * 0.7, colors.mid, time, 100);
         }
         
-        // Inner layer (Navy)
         if (currentRadius > 30) {
             this.drawWobblyCircle(ctx, currentRadius * 0.4, colors.inner, time, 200);
         }
@@ -78,16 +188,13 @@ class Ripple {
         for (let i = 0; i <= this.numPoints; i++) {
             const angle = i * angleStep;
             
-            // Generate organic, wobbly edges using multiple overlaid sine waves
-            // time makes it undulate, noiseSeed makes each ripple unique
             const wobble1 = Math.sin(angle * 5 + time * 0.002 + this.noiseSeed) * (radius * 0.06);
             const wobble2 = Math.sin(angle * 11 - time * 0.003 + phaseOffset) * (radius * 0.03);
             const wobble3 = Math.sin(angle * 3 + this.noiseSeed * 2) * (radius * 0.1);
             
             const r = radius + wobble1 + wobble2 + wobble3;
             
-            // Slightly stretch horizontally to mimic the flow of a river
-            const x = this.x + (r * 1.3) * Math.cos(angle); 
+            const x = this.x + (r * 1.1) * Math.cos(angle); 
             const y = this.y + r * Math.sin(angle);
             
             if (i === 0) ctx.moveTo(x, y);
@@ -96,19 +203,13 @@ class Ripple {
         
         ctx.closePath();
         
-        // Fill the solid color
-        ctx.fillStyle = color;
-        ctx.fill();
-        
-        // Draw a thick background-colored stroke to create gaps between layers 
-        // mimicking the woven/painted look of the reference
-        ctx.lineWidth = radius * 0.04 + 1;
-        ctx.strokeStyle = colors.bg;
+        // Draw the ring as a thick caustic line
+        ctx.lineWidth = radius * 0.03 + 1;
+        ctx.strokeStyle = color;
         ctx.stroke();
     }
 }
 
-// Interactivity
 let lastMouseX = -1000;
 let lastMouseY = -1000;
 
@@ -119,7 +220,6 @@ window.addEventListener('click', (e) => {
 window.addEventListener('mousemove', (e) => {
     const dist = Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY);
     
-    // Spawn a wake ripple every time the mouse moves 30 pixels
     if (dist > 30) {
         ripples.push(new Ripple(e.clientX, e.clientY, true));
         lastMouseX = e.clientX;
@@ -127,47 +227,24 @@ window.addEventListener('mousemove', (e) => {
     }
 });
 
-// Background River Flow
-function drawBackgroundFlow(time) {
-    ctx.fillStyle = colors.bg;
-    ctx.fillRect(0, 0, width, height);
-    
-    // Draw gentle horizontal flowing lines
-    ctx.strokeStyle = colors.flow;
-    ctx.lineWidth = 1.5;
-    
-    // Draw a wavy line every 40 pixels down the screen
-    for (let i = 0; i < height + 50; i += 40) {
-        ctx.beginPath();
-        for (let x = 0; x < width + 50; x += 50) {
-            // Lines wave over time and space
-            const yOffset = Math.sin(x * 0.005 + time * 0.001 + i) * 15;
-            if (x === 0) ctx.moveTo(x, i + yOffset);
-            else ctx.lineTo(x, i + yOffset);
-        }
-        ctx.stroke();
-    }
-}
-
-// Render Loop
+// --- Master Render Loop ---
 function animate(time) {
-    // 1. Draw river base
-    drawBackgroundFlow(time);
+    // 1. Render WebGL Background
+    gl.uniform1f(timeLocation, time * 0.001);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
     
-    // 2. Sort ripples so older ones are drawn first (newer wakes overlap them)
-    // Actually, preserving array order is fine since we push newer ones to the end
+    // 2. Clear 2D Canvas (Transparent so WebGL shows through)
+    ctx.clearRect(0, 0, width, height);
     
-    // 3. Update and draw all active ripples
+    // 3. Render Interactive Caustic Ripples
     for (let i = 0; i < ripples.length; i++) {
         ripples[i].age += 1;
         ripples[i].draw(ctx, time);
     }
     
-    // 4. Garbage collect dead ripples
     ripples = ripples.filter(r => r.age < r.maxAge);
     
     requestAnimationFrame(animate);
 }
 
-// Start simulation
 requestAnimationFrame(animate);
