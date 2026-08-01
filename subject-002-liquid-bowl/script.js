@@ -185,8 +185,13 @@ function physicsLoop(time) {
         liquidVolume += 0.3; // Deplete water
         
         // Find exact world coordinates for particle spawning
-        const spawnX = currentX + window.innerWidth/2 + (spillPointX - 300) * Math.cos(-bowlRad) - (spillPointY - 300) * Math.sin(-bowlRad);
-        const spawnY = currentY + window.innerHeight/2 + (spillPointX - 300) * Math.sin(-bowlRad) + (spillPointY - 300) * Math.cos(-bowlRad);
+        const rimWorldX = 150 * Math.sin(bowlRad);
+        const rimWorldY = -150 * Math.cos(bowlRad);
+        const spillEdgeWorldX = rimWorldX + sign * 70 * Math.cos(bowlRad);
+        const spillEdgeWorldY = rimWorldY + sign * 70 * Math.sin(bowlRad);
+
+        const spawnX = currentX + window.innerWidth/2 + spillEdgeWorldX;
+        const spawnY = currentY + window.innerHeight/2 + spillEdgeWorldY;
 
         // Particles shoot outwards based on tilt
         const pVx = Math.sin(bowlRad) * 10 + (Math.random() - 0.5) * 5;
