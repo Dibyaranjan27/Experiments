@@ -39,8 +39,9 @@ const fragmentShaderSource = `
         for(int i = 1; i < 4; i++) {
             vec2 newp = p;
             float fi = float(i);
-            newp.x += (0.8 / fi) * sin(fi * p.y + u_time * 0.4);
-            newp.y += (0.8 / fi) * cos(fi * p.x + u_time * 0.4);
+            // Slowed down morphing speed for a calmer effect
+            newp.x += (0.8 / fi) * sin(fi * p.y + u_time * 0.15);
+            newp.y += (0.8 / fi) * cos(fi * p.x + u_time * 0.15);
             p = newp;
         }
         // Extract the intersecting waves to form a cellular web
@@ -51,8 +52,8 @@ const fragmentShaderSource = `
         vec2 uv = gl_FragCoord.xy / u_resolution.xy;
         uv.x *= u_resolution.x / u_resolution.y;
         
-        // Scroll the river towards the viewer (down the screen)
-        uv.y += u_time * 0.3;
+        // Scroll the river towards the viewer (down the screen) - slowed down significantly
+        uv.y += u_time * 0.08;
         
         // Scale to make the texture cells smaller
         uv *= 18.0; 
