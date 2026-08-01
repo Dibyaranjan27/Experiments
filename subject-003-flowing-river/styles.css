@@ -1,0 +1,36 @@
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #E8E2D6; /* Base cream color */
+    font-family: 'Montserrat', sans-serif;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.instructions {
+    position: absolute;
+    top: 50px;
+    left: 50px;
+    pointer-events: none;
+    color: rgba(39, 60, 90, 0.8); /* Navy text */
+}
+
+.instructions h2 {
+    margin: 0 0 10px 0;
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+
+.instructions p {
+    margin: 5px 0;
+    font-size: 12px;
+    letter-spacing: 1px;
+    font-weight: 900;
+}
