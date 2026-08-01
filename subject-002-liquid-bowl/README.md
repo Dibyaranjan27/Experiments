@@ -1,6 +1,7 @@
 # 🔬 Subject Code: 002
-**Subject Name:** The Glowing Liquid Bowl
-**Containment Status:** Volatile
+**Subject:** Glowing Liquid Bowl
+**Status:** 30% Success (Further testing required)
+**Key Anomalies:** Volatile
 
 ## 📝 Objective
 To construct an interactive, physics-driven glowing liquid bowl based on baseline CSS animations, but elevated to simulate real-world fluid dynamics and spillage mechanics.

@@ -1,3 +1,13 @@
+/**
+ * Subject-002: Advanced Fluid Dynamics Engine
+ * 
+ * This script handles the interactive physics for the glowing liquid bowl.
+ * It uses a spring-based physics model for both the dragging of the container
+ * and the sloshing of the fluid surface (modeled via SVG Bezier curves).
+ * Spilling is calculated mathematically by finding intersections between the 
+ * tilted rim and the fluid surface curve.
+ */
+
 const container = document.getElementById('bowl-container');
 const bowl = document.getElementById('bowl');
 const liquidSvg = document.getElementById('liquid-svg');
@@ -51,6 +61,13 @@ window.addEventListener('mousemove', (e) => {
 });
 
 // 2. Particle Spilling System
+/**
+ * Spawns a glowing liquid particle at the specified world coordinates.
+ * @param {number} x - World X coordinate to spawn at.
+ * @param {number} y - World Y coordinate to spawn at.
+ * @param {number} vx - Initial horizontal velocity.
+ * @param {number} vy - Initial vertical velocity.
+ */
 function spawnParticle(x, y, vx, vy) {
     const particle = document.createElement('div');
     particle.className = 'particle';
@@ -92,6 +109,12 @@ function spawnParticle(x, y, vx, vy) {
 }
 
 // 3. Physics Loop
+/**
+ * Core physics loop executing at 60fps.
+ * Handles drag velocity, spring-based fluid sloshing, SVG path updates,
+ * visual rotation, and mathematically accurate rim-collision spilling.
+ * @param {number} time - Current timestamp from requestAnimationFrame.
+ */
 function physicsLoop(time) {
     // 1. Position update
     if (isDragging) {
