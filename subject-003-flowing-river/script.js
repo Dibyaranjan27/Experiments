@@ -1,26 +1,135 @@
-// --- 2D Interaction Canvas Setup ---
+// --- WebGL Background Setup (Clean Vector Caustics) ---
 const canvas = document.getElementById('water-canvas');
+
+// We need the background canvas back for WebGL!
+// Let's dynamically create it so we don't have to edit index.html again.
+const bgCanvas = document.createElement('canvas');
+bgCanvas.style.position = 'absolute';
+bgCanvas.style.top = '0';
+bgCanvas.style.left = '0';
+bgCanvas.style.zIndex = '1';
+document.body.insertBefore(bgCanvas, canvas);
+
+// Update water canvas z-index
+canvas.style.position = 'absolute';
+canvas.style.top = '0';
+canvas.style.left = '0';
+canvas.style.zIndex = '2';
+canvas.style.pointerEvents = 'auto';
+
+const gl = bgCanvas.getContext('webgl');
+
+const vertexShaderSource = `
+    attribute vec2 a_position;
+    void main() {
+        gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+`;
+
+const fragmentShaderSource = `
+    precision mediump float;
+    uniform vec2 u_resolution;
+    uniform float u_time;
+
+    // Organic Gridless Caustics
+    float caustic(vec2 uv) {
+        vec2 p = uv;
+        // 3 layers of sine wave distortion for perfect smooth curves
+        for(int i = 1; i < 4; i++) {
+            vec2 newp = p;
+            float fi = float(i);
+            newp.x += (0.8 / fi) * sin(fi * p.y + u_time * 0.4);
+            newp.y += (0.8 / fi) * cos(fi * p.x + u_time * 0.4);
+            p = newp;
+        }
+        // Extract the intersecting waves to form a cellular web
+        return abs(sin(p.x * 1.5) + sin(p.y * 1.5));
+    }
+
+    void main() {
+        vec2 uv = gl_FragCoord.xy / u_resolution.xy;
+        uv.x *= u_resolution.x / u_resolution.y;
+        
+        // Scale
+        uv *= 5.0; 
+        
+        // Compute web
+        float v = caustic(uv);
+        
+        // ULTRA CLEAN 3-COLOR PALETTE (Adobe Illustrator Style)
+        vec3 midBlue = vec3(0.24, 0.65, 0.85);  // #3da6d9
+        vec3 darkBlue = vec3(0.18, 0.56, 0.76); // #2e8fc2
+        vec3 white = vec3(0.95, 0.98, 1.0);     // #f2faff
+        
+        // Start with mid blue
+        vec3 color = midBlue;
+        
+        // Fill the centers with darker blue for depth
+        float centerMask = smoothstep(0.4, 0.8, v);
+        color = mix(color, darkBlue, centerMask);
+        
+        // Draw crisp, thick white lines on the ridges
+        float lineMask = smoothstep(0.2, 0.05, v);
+        color = mix(color, white, lineMask);
+        
+        gl_FragColor = vec4(color, 1.0);
+    }
+`;
+
+function compileShader(gl, source, type) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+    }
+    return shader;
+}
+
+const program = gl.createProgram();
+gl.attachShader(program, compileShader(gl, vertexShaderSource, gl.VERTEX_SHADER));
+gl.attachShader(program, compileShader(gl, fragmentShaderSource, gl.FRAGMENT_SHADER));
+gl.linkProgram(program);
+gl.useProgram(program);
+
+const positionBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1.0, -1.0,   1.0, -1.0,  -1.0,  1.0,
+    -1.0,  1.0,   1.0, -1.0,   1.0,  1.0
+]), gl.STATIC_DRAW);
+
+const positionLocation = gl.getAttribLocation(program, "a_position");
+gl.enableVertexAttribArray(positionLocation);
+gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+const resolutionLocation = gl.getUniformLocation(program, "u_resolution");
+const timeLocation = gl.getUniformLocation(program, "u_time");
+
+// --- 2D Interaction Canvas Setup (Ripples) ---
 const ctx = canvas.getContext('2d');
 
 let width, height;
 function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
+    
     canvas.width = width;
     canvas.height = height;
+    
+    bgCanvas.width = width;
+    bgCanvas.height = height;
+    
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(resolutionLocation, width, height);
 }
 window.addEventListener('resize', resize);
 resize();
 
-// --- Background Texture Loading ---
-const waterTexture = new Image();
-waterTexture.src = 'texture.jpg';
-
-// --- Ripple Settings ---
 const colors = {
-    outer: 'rgba(255, 255, 255, 0.8)', // bright caustic line
-    mid: 'rgba(196, 228, 244, 0.7)',   // light cyan
-    inner: 'rgba(255, 255, 255, 0.5)'  // fainter white
+    outer: 'rgba(255, 255, 255, 0.9)', 
+    mid: 'rgba(196, 228, 244, 0.7)',   
+    inner: 'rgba(255, 255, 255, 0.5)'  
 };
 
 let ripples = [];
@@ -52,7 +161,6 @@ class Ripple {
         ctx.save();
         ctx.globalAlpha = alpha;
         
-        // Draw caustic rings (strokes only, no fill)
         this.drawWobblyCircle(ctx, currentRadius, colors.outer, time, 0);
         
         if (currentRadius > 15) {
@@ -88,7 +196,6 @@ class Ripple {
         
         ctx.closePath();
         
-        // Draw the ring as a thick caustic line
         ctx.lineWidth = radius * 0.03 + 1;
         ctx.strokeStyle = color;
         ctx.stroke();
@@ -114,47 +221,14 @@ window.addEventListener('mousemove', (e) => {
 
 // --- Master Render Loop ---
 function animate(time) {
-    ctx.clearRect(0, 0, width, height);
-
-    // 1. Draw flowing background using dual panning textures
-    if (waterTexture.complete && waterTexture.naturalWidth > 0) {
-        const imgW = waterTexture.naturalWidth * 0.7; // Scale image
-        const imgH = waterTexture.naturalHeight * 0.7;
-        
-        // Calculate panning offsets
-        const offset1X = (time * 0.02) % imgW;
-        const offset1Y = (time * 0.01) % imgH;
-        
-        const offset2X = (-time * 0.01) % imgW;
-        const offset2Y = (-time * 0.015) % imgH;
-
-        // Draw Layer 1
-        ctx.globalAlpha = 1.0;
-        ctx.globalCompositeOperation = 'source-over';
-        for (let x = -imgW + offset1X; x < width + imgW; x += imgW) {
-            for (let y = -imgH + offset1Y; y < height + imgH; y += imgH) {
-                ctx.drawImage(waterTexture, x, y, imgW, imgH);
-            }
-        }
-
-        // Draw Layer 2 with 'overlay' blend mode to create beautiful morphing caustics
-        ctx.globalAlpha = 0.5;
-        ctx.globalCompositeOperation = 'overlay'; // Blend mode!
-        for (let x = -imgW + offset2X; x < width + imgW; x += imgW) {
-            for (let y = -imgH + offset2Y; y < height + imgH; y += imgH) {
-                ctx.drawImage(waterTexture, x, y, imgW, imgH);
-            }
-        }
-        
-        // Reset composite operation for ripples
-        ctx.globalCompositeOperation = 'source-over';
-    } else {
-        // Fallback color while loading
-        ctx.fillStyle = '#4ca1d5';
-        ctx.fillRect(0, 0, width, height);
-    }
+    // 1. Render Ultra-Clean WebGL Background (Animation ON)
+    gl.uniform1f(timeLocation, time * 0.001);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
     
-    // 2. Render Interactive Caustic Ripples
+    // 2. Clear 2D Canvas 
+    ctx.clearRect(0, 0, width, height);
+    
+    // 3. Render Ripples
     for (let i = 0; i < ripples.length; i++) {
         ripples[i].age += 1;
         ripples[i].draw(ctx, time);
