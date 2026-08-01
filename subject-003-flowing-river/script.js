@@ -34,7 +34,7 @@ const fragmentShaderSource = `
                 // Animate point
                 o = 0.5 + 0.5 * sin(u_time * 0.5 + time_offset + 6.2831 * o);
                 vec2 r = g + o - f;
-                float d = dot(r, r);
+                float d = length(r); // Use true length for uniform line thickness
                 
                 if (d < m_dist1) {
                     m_dist2 = m_dist1;
@@ -55,6 +55,13 @@ const fragmentShaderSource = `
         // Scale of the cells
         uv *= 5.0; 
         
+        // Domain Warping: distort the UV space with sine waves to make lines curvy and organic
+        vec2 warp = vec2(
+            sin(uv.y * 3.0 + u_time * 0.4) * 0.2 + sin(uv.x * 5.0 - u_time * 0.2) * 0.1,
+            cos(uv.x * 3.0 + u_time * 0.4) * 0.2 + cos(uv.y * 5.0 - u_time * 0.2) * 0.1
+        );
+        uv += warp;
+        
         // Compute caustics
         float v = voronoi(uv, 0.0);
         // Compute a shadow layer slightly offset in time and space
@@ -66,11 +73,11 @@ const fragmentShaderSource = `
         vec3 lineColor = vec3(0.85, 0.95, 1.0);     // Light Cyan/White
         
         // Mix shadow
-        float shadowMask = smoothstep(0.08, 0.0, v_shadow);
+        float shadowMask = smoothstep(0.07, 0.0, v_shadow);
         vec3 color = mix(baseColor, shadowColor, shadowMask * 0.4);
         
         // Mix main lines
-        float lineMask = smoothstep(0.08, 0.0, v);
+        float lineMask = smoothstep(0.04, 0.0, v);
         color = mix(color, lineColor, lineMask);
         
         // Soft centers
