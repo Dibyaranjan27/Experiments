@@ -8,7 +8,8 @@ bgCanvas.style.position = 'absolute';
 bgCanvas.style.top = '0';
 bgCanvas.style.left = '0';
 bgCanvas.style.zIndex = '1';
-document.body.insertBefore(bgCanvas, canvas);
+const riverContainer = document.getElementById('river-container');
+riverContainer.insertBefore(bgCanvas, canvas);
 
 // Update water canvas z-index
 canvas.style.position = 'absolute';
@@ -49,6 +50,9 @@ const fragmentShaderSource = `
     void main() {
         vec2 uv = gl_FragCoord.xy / u_resolution.xy;
         uv.x *= u_resolution.x / u_resolution.y;
+        
+        // Scroll the river towards the viewer (down the screen)
+        uv.y += u_time * 0.3;
         
         // Scale
         uv *= 5.0; 
@@ -111,8 +115,13 @@ const ctx = canvas.getContext('2d');
 
 let width, height;
 function resize() {
-    width = window.innerWidth;
-    height = window.innerHeight;
+    // Because the container is scaled 200% to fill the 3D perspective,
+    // we set the canvas internal resolution to match the scaled CSS size.
+    const containerRect = riverContainer.getBoundingClientRect();
+    // For crisp rendering on high-DPI, you might multiply by devicePixelRatio, 
+    // but window sizes are fine for this experiment.
+    width = window.innerWidth * 2;
+    height = window.innerHeight * 2;
     
     canvas.width = width;
     canvas.height = height;
@@ -206,16 +215,24 @@ let lastMouseX = -1000;
 let lastMouseY = -1000;
 
 window.addEventListener('click', (e) => {
-    ripples.push(new Ripple(e.clientX, e.clientY, false));
+    // Calculate coordinates relative to the transformed 2D plane
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    ripples.push(new Ripple(x, y, false));
 });
 
 window.addEventListener('mousemove', (e) => {
-    const dist = Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY);
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    
+    const dist = Math.hypot(x - lastMouseX, y - lastMouseY);
     
     if (dist > 30) {
-        ripples.push(new Ripple(e.clientX, e.clientY, true));
-        lastMouseX = e.clientX;
-        lastMouseY = e.clientY;
+        ripples.push(new Ripple(x, y, true));
+        lastMouseX = x;
+        lastMouseY = y;
     }
 });
 
