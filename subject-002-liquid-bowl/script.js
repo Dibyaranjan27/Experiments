@@ -7,8 +7,10 @@ const liquidPath = document.getElementById('liquid-path');
 let isDragging = false;
 let startX = 0, startY = 0;
 let currentX = 0, currentY = 0;
+let targetX = 0, targetY = 0;
 let velocityX = 0, velocityY = 0;
-let prevVelocityX = 0;
+let prevX = 0, prevY = 0;
+let prevVelocityX = 0, prevVelocityY = 0;
 
 // Bowl tilt state
 let bowlAngle = 0;
@@ -20,6 +22,8 @@ let liquidVolume = 50; // starts at 50% (from top)
 const MAX_VOLUME = 95;
 let slosh = 0;
 let sloshVelocity = 0;
+let centerBounce = 0;
+let centerBounceVelocity = 0;
 
 // 1. Drag & Drop interactions
 container.addEventListener('mousedown', (e) => {
@@ -42,18 +46,8 @@ window.addEventListener('mousemove', (e) => {
         return;
     }
     
-    const prevX = currentX;
-    const prevY = currentY;
-    
-    currentX = e.clientX - startX;
-    currentY = e.clientY - startY;
-    
-    // Calculate instantaneous velocity
-    velocityX = currentX - prevX;
-    velocityY = currentY - prevY;
-    
-    container.style.left = `calc(50% + ${currentX}px)`;
-    container.style.top = `calc(50% + ${currentY}px)`;
+    targetX = e.clientX - startX;
+    targetY = e.clientY - startY;
 });
 
 // 2. Particle Spilling System
@@ -99,45 +93,56 @@ function spawnParticle(x, y, vx, vy) {
 
 // 3. Physics Loop
 function physicsLoop(time) {
-    // Friction for container velocity
-    if (!isDragging) {
+    // 1. Position update
+    if (isDragging) {
+        currentX = targetX;
+        currentY = targetY;
+    } else {
         velocityX *= 0.9;
         velocityY *= 0.9;
-        
         currentX += velocityX;
         currentY += velocityY;
-        
-        container.style.left = `calc(50% + ${currentX}px)`;
-        container.style.top = `calc(50% + ${currentY}px)`;
     }
+    
+    // True velocity based on actual position change
+    velocityX = currentX - prevX;
+    velocityY = currentY - prevY;
+    prevX = currentX;
+    prevY = currentY;
+    
+    container.style.left = `calc(50% + ${currentX}px)`;
+    container.style.top = `calc(50% + ${currentY}px)`;
 
     // 4. Fluid Dynamics (Wave math)
     const accelerationX = velocityX - prevVelocityX;
+    const accelerationY = velocityY - prevVelocityY;
     prevVelocityX = velocityX;
+    prevVelocityY = velocityY;
 
     // The water wants to slosh opposite to acceleration
     sloshVelocity += accelerationX * 1.5;
-    
-    // Spring physics for the wave
     sloshVelocity -= slosh * 0.1; // Spring stiffness
     sloshVelocity *= 0.85; // Dampening
     slosh += sloshVelocity;
 
-    // Limit maximum slosh height to prevent breaking the SVG bounds
+    // The center bounces dynamically based on violent shaking
+    const splashForce = Math.abs(accelerationX) * 0.8 + accelerationY * 0.5;
+    centerBounceVelocity += splashForce;
+    centerBounceVelocity -= centerBounce * 0.15; // Spring
+    centerBounceVelocity *= 0.85; // Dampening
+    centerBounce += centerBounceVelocity;
+
     if (slosh > 150) slosh = 150;
     if (slosh < -150) slosh = -150;
-
-    // Base liquid level mapping (50% = 300, 100% = 450)
-    const baseWaterY = 150 + (liquidVolume * 3);
+    if (centerBounce > 150) centerBounce = 150;
     
-    // Calculate the SVG path points
+    const baseWaterY = 150 + (liquidVolume * 3);
     const leftY = baseWaterY - slosh;
     const rightY = baseWaterY + slosh;
     
-    // Make the center crest/dip violently during high slosh velocity
     // Random idle ripples added using time
     const idleRipple = Math.sin(time * 0.003) * 5;
-    const centerY = baseWaterY + (Math.abs(sloshVelocity) * 1.5) + idleRipple;
+    const centerY = baseWaterY - centerBounce + idleRipple;
 
     // Draw the SVG wave
     liquidPath.setAttribute('d', `M 0,${leftY} Q 300,${centerY} 600,${rightY} L 600,600 L 0,600 Z`);
