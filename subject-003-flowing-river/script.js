@@ -136,123 +136,14 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-const colors = {
-    outer: 'rgba(255, 255, 255, 0.9)', 
-    mid: 'rgba(196, 228, 244, 0.7)',   
-    inner: 'rgba(255, 255, 255, 0.5)'  
-};
-
-let ripples = [];
-
-class Ripple {
-    constructor(x, y, isWake = false) {
-        this.x = x;
-        this.y = y;
-        this.age = 0;
-        
-        this.maxAge = isWake ? 200 + Math.random() * 80 : 150 + Math.random() * 50;
-        this.maxRadius = isWake ? 60 + Math.random() * 30 : 180 + Math.random() * 40;
-        this.isWake = isWake;
-        
-        this.noiseSeed = Math.random() * 1000;
-        this.numPoints = 120;
-    }
-
-    draw(ctx, time) {
-        const progress = this.age / this.maxAge; 
-        const scale = 1 - Math.pow(1 - progress, 3);
-        const currentRadius = this.maxRadius * scale;
-        
-        let alpha = 1;
-        if (progress > 0.5) {
-            alpha = 1 - ((progress - 0.5) / 0.5);
-        }
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        
-        this.drawWobblyCircle(ctx, currentRadius, colors.outer, time, 0);
-        
-        if (currentRadius > 15) {
-            this.drawWobblyCircle(ctx, currentRadius * 0.7, colors.mid, time, 100);
-        }
-        
-        if (currentRadius > 30) {
-            this.drawWobblyCircle(ctx, currentRadius * 0.4, colors.inner, time, 200);
-        }
-        
-        ctx.restore();
-    }
-
-    drawWobblyCircle(ctx, radius, color, time, phaseOffset) {
-        ctx.beginPath();
-        const angleStep = (Math.PI * 2) / this.numPoints;
-        
-        for (let i = 0; i <= this.numPoints; i++) {
-            const angle = i * angleStep;
-            
-            const wobble1 = Math.sin(angle * 5 + time * 0.002 + this.noiseSeed) * (radius * 0.06);
-            const wobble2 = Math.sin(angle * 11 - time * 0.003 + phaseOffset) * (radius * 0.03);
-            const wobble3 = Math.sin(angle * 3 + this.noiseSeed * 2) * (radius * 0.1);
-            
-            const r = radius + wobble1 + wobble2 + wobble3;
-            
-            const x = this.x + (r * 1.1) * Math.cos(angle); 
-            const y = this.y + r * Math.sin(angle);
-            
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        
-        ctx.closePath();
-        
-        ctx.lineWidth = radius * 0.03 + 1;
-        ctx.strokeStyle = color;
-        ctx.stroke();
-    }
-}
-
-let lastMouseX = -1000;
-let lastMouseY = -1000;
-
-window.addEventListener('click', (e) => {
-    // Calculate coordinates relative to the transformed 2D plane
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-    ripples.push(new Ripple(x, y, false));
-});
-
-window.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-    
-    const dist = Math.hypot(x - lastMouseX, y - lastMouseY);
-    
-    if (dist > 30) {
-        ripples.push(new Ripple(x, y, true));
-        lastMouseX = x;
-        lastMouseY = y;
-    }
-});
-
 // --- Master Render Loop ---
 function animate(time) {
     // 1. Render Ultra-Clean WebGL Background (Animation ON)
     gl.uniform1f(timeLocation, time * 0.001);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     
-    // 2. Clear 2D Canvas 
+    // 2. Clear 2D Canvas (No longer needed since we removed ripples, but keeping to prevent garbage)
     ctx.clearRect(0, 0, width, height);
-    
-    // 3. Render Ripples
-    for (let i = 0; i < ripples.length; i++) {
-        ripples[i].age += 1;
-        ripples[i].draw(ctx, time);
-    }
-    
-    ripples = ripples.filter(r => r.age < r.maxAge);
     
     requestAnimationFrame(animate);
 }

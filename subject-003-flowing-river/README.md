@@ -1,14 +1,11 @@
-# 🌊 Subject Code: 003
-**Subject Name:** Riverside Wakes
-**Status:** IMPLEMENTATION
+# Subject-003: Flowing River (WebGL Caustics & 3D Projection)
 
-## 📝 Objective
-Create a stylized, vector-art style top-down river simulation where clicking produces organic expanding ripples, and moving the cursor leaves a continuous, long-lasting wake trail mimicking a fish or boat in the water.
+## Status: 50% Success (Not Bad, Not Success)
+*   **Visuals:** We achieved a beautiful, smooth, gridless "Adobe Illustrator" vector aesthetic using a custom sinusoidal FBM WebGL shader with exactly 3 colors and no dark patches. 
+*   **Perspective:** Applied CSS 3D perspective to make the water map onto a horizontal plane extending to the horizon, with the shader animated to flow downwards towards the user.
+*   **Interaction:** Originally had interactive wakes and ripples on a secondary 2D canvas, but these were ultimately removed as they didn't perfectly gel with the final visual direction the experiment took.
 
-## 🛠️ Tech Stack
-*   **HTML/CSS:** Fullscreen structure and baseline typography.
-*   **JavaScript (Canvas API):** A custom render loop that processes generative geometry (layered, multi-frequency sine waves) to simulate the painted/woven aesthetic of the reference material.
-
-## 🧬 Interactive Anomalies
-*   **Click:** Triggers a large, multi-layered wobbly ripple that expands outwards and slowly fades.
-*   **Move:** Continuously spawns smaller ripples along the cursor trajectory to form a classic Kelvin wake pattern.
+## Experiment Notes
+*   **Mathematical Voronoi vs FBM:** Classic Euclidean Voronoi creates rigid, straight-edged grids. Smooth Voronoi (smin) helps, but Fractional Brownian Motion using intersecting sine waves proved to be the most robust way to generate perfectly organic, rounded, gridless cells that look like stylized vector art.
+*   **AI Textures:** We attempted to use a generated image texture to save on shader math, but AI generation introduced unwanted dark patches and tiling seams. Pure GLSL remains superior for clean, seamless vector aesthetics.
+*   **CSS 3D Projection:** Utilizing `perspective` and `rotateX` on a parent container is a brilliant, lightweight way to project 2D canvases (both WebGL and CanvasRenderingContext2D) into 3D space without needing a heavy engine like Three.js.
