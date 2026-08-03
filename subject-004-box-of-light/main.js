@@ -159,37 +159,33 @@ class BoxOfLight extends THREE.Mesh{
  */
 class HollySurface extends THREE.Mesh{
     constructor(){
-        // Outer boundary of the ring
-        let outerRadius = 2.5;
-        let shape = new THREE.Shape();
-        shape.absarc(0, 0, outerRadius, 0, Math.PI * 2, false);
-        shape.closePath();
+        // Ring dimensions
+        let innerR = 1.8;
+        let outerR = 2;
+        let depth = 0.25;
+        let bevel = 0.1;   // Bevel/chamfer size on corners
 
-        // Inner hole — creates the ring opening
-        let innerRadius = 1.8;
-        let hole = new THREE.Path();
-        hole.absarc(0, 0, innerRadius, 0, Math.PI * 2, false);
-        hole.closePath();
-        shape.holes.push(hole);
+        // Cross-section profile with beveled corners (revolved around Y-axis)
+        // Using LatheGeometry instead of ExtrudeGeometry to avoid circular seam
+        let profile = [
+            new THREE.Vector2(innerR + bevel, 0),        // Bottom-inner (chamfer start)
+            new THREE.Vector2(innerR, bevel),             // Inner wall bottom
+            new THREE.Vector2(innerR, depth - bevel),     // Inner wall top
+            new THREE.Vector2(innerR + bevel, depth),     // Top-inner (chamfer end)
+            new THREE.Vector2(outerR - bevel, depth),     // Top-outer (chamfer start)
+            new THREE.Vector2(outerR, depth - bevel),     // Outer wall top
+            new THREE.Vector2(outerR, bevel),             // Outer wall bottom
+            new THREE.Vector2(outerR - bevel, 0),         // Bottom-outer (chamfer end)
+        ];
 
-        // Extrude the ring shape with beveled edges for a smooth profile
-        let g = new THREE.ExtrudeGeometry(
-            shape,
-            {
-                depth: 0.25,
-                bevelEnabled: true,
-                bevelThickness: 0.1,
-                bevelSize: 0.1,
-                bevelSegments: 10,
-                curveSegments: 128   // High segment count for smooth circles
-            }
-        );
+        let g = new THREE.LatheGeometry(profile, 128);
 
         // Dark metallic material with pulsing fresnel edge glow
         let m = new THREE.MeshPhysicalNodeMaterial({
             color: 0x444444,
             metalness: 0.8,
             roughness: 0.3,
+            side: THREE.DoubleSide,
 
             // Fresnel-based edge emission with time-driven pulse
             emissiveNode: tsl.Fn(() => {
@@ -213,7 +209,7 @@ class HollySurface extends THREE.Mesh{
         super(g, m);
 
         // Tilt the ring slightly toward the camera (not fully flat)
-        this.rotation.x = -Math.PI * 0.42;
+        this.rotation.x = -Math.PI * 0.16;
     }
 }
 

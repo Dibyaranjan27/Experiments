@@ -1,7 +1,7 @@
 # 🔬 Subject Code: 004
 **Subject:** Box of Light
-**Status:** Active Experiment
-**Key Anomalies:** Luminous
+**Status:** ✅ 100% Success
+**Key Anomalies:** Luminous, Mesmerizing
 
 ## 📝 Objective
 To construct a floating, self-illuminating glass cube hovering above a metallic surface with rounded cutouts — featuring real-time bloom post-processing and dynamic edge-glow emission using Three.js WebGPU and TSL (Three Shading Language).
@@ -19,8 +19,8 @@ To construct a floating, self-illuminating glass cube hovering above a metallic 
   - The metallic surface catches and reflects the cube's spotlight projections.
 
 ## 📊 Outcomes & Analysis
-- **Result:** TBD
-- **Points Awarded:** TBD
+- **Result:** Perfect Success
+- **Points Awarded:** ★★★★★
 
 ## ⚠️ Researcher Notes
 - Requires a WebGPU-capable browser (Chrome 113+ with flags, or recent Chrome Canary).
