@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PlantInfographic } from './components/PlantInfographic/PlantInfographic';
 import { LeafData } from './components/PlantInfographic/types';
-import { PRESET_4_LEAVES, PRESET_3_LEAVES, PRESET_5_LEAVES, PRESET_6_LEAVES, PRESET_8_LEAVES } from './utils/presets';
+import { PRESET_4_LEAVES, PRESET_5_LEAVES, PRESET_6_LEAVES, PRESET_8_LEAVES } from './utils/presets';
 import { Sparkles, Code2, FlaskConical, Layers, Info } from 'lucide-react';
 
 export function App() {
@@ -11,10 +11,9 @@ export function App() {
 
   const presets = [
     { id: 'reference', name: 'Reference (4 Leaves)', data: PRESET_4_LEAVES, count: 4 },
-    { id: 'trio', name: 'Mind-Body-Spirit (3 Leaves)', data: PRESET_3_LEAVES, count: 3 },
-    { id: 'elements', name: '5 Foundations', data: PRESET_5_LEAVES, count: 5 },
-    { id: 'pillars', name: '6 Pillars of Growth', data: PRESET_6_LEAVES, count: 6 },
-    { id: 'wellness', name: '8 Wellness Dimensions', data: PRESET_8_LEAVES, count: 8 },
+    { id: 'elements', name: '5 Leaves (+1 Behind)', data: PRESET_5_LEAVES, count: 5 },
+    { id: 'pillars', name: '6 Leaves (+2 Behind)', data: PRESET_6_LEAVES, count: 6 },
+    { id: 'wellness', name: '8 Leaves (+4 Behind)', data: PRESET_8_LEAVES, count: 8 },
   ];
 
   const handleSelectPreset = (preset: typeof presets[0]) => {
@@ -42,14 +41,14 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-neutral-500">
-                Procedural Botanical Growth & Dynamic Leaf Infographic
+                5-Stage Botanical Growth, Leaf Swirl, & Two-Layer Pie Chart
               </p>
             </div>
           </div>
 
           {/* Quick Preset Selector */}
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline text-xs font-semibold text-neutral-500">Presets:</span>
+            <span className="hidden sm:inline text-xs font-semibold text-neutral-500">Leaves:</span>
             <div className="flex items-center gap-1 bg-neutral-100/80 p-1 rounded-xl">
               {presets.map(p => (
                 <button
@@ -61,7 +60,7 @@ export function App() {
                       : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  {p.count}L
+                  {p.count}L {p.count > 4 ? '(Behind)' : ''}
                 </button>
               ))}
             </div>
@@ -120,7 +119,7 @@ export function App() {
               </h3>
             </div>
             <p className="text-sm text-neutral-600 mb-4">
-              Drop the <code className="text-xs bg-neutral-100 px-1.5 py-0.5 rounded text-emerald-800 font-semibold font-mono">&lt;PlantInfographic /&gt;</code> into any React project. Pass arbitrary leaf objects with your custom colors, titles, and descriptions.
+              Drop the <code className="text-xs bg-neutral-100 px-1.5 py-0.5 rounded text-emerald-800 font-semibold font-mono">&lt;PlantInfographic /&gt;</code> into any React project. Pass arbitrary leaf objects with custom colors, titles, and descriptions.
             </p>
             <pre className="p-4 rounded-2xl bg-neutral-900 text-neutral-100 text-xs font-mono overflow-x-auto leading-relaxed">
 {`import { PlantInfographic } from './components/PlantInfographic';
@@ -146,39 +145,39 @@ export default function MyPage() {
             </pre>
           </div>
 
-          {/* Procedural Physics Architecture */}
+          {/* Procedural Animation Phases */}
           <div className="bg-white rounded-3xl p-6 md:p-8 border border-neutral-200/80 shadow-sm">
             <div className="flex items-center gap-3 mb-4">
               <div className="p-2 rounded-xl bg-emerald-50 text-emerald-800">
                 <Layers className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-neutral-900">
-                Procedural Animation Phases
+                Choreography Phases
               </h3>
             </div>
             <ul className="space-y-3 text-sm text-neutral-600">
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
                 <div>
-                  <strong className="text-neutral-900">Germination (0% - 18%):</strong> Seed pod cracks in soil bed; root hairs anchor downward while tender taproot shoots upward.
+                  <strong className="text-neutral-900">Botanical Growth (0% - 58%):</strong> Continuous progression through the 5 stages: seed sprout in soil mound $\to$ 2-leaf seedling $\to$ young plant $\to$ woody trunk $\to$ mature bushy tree.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
                 <div>
-                  <strong className="text-neutral-900">Vegetative Branching (18% - 58%):</strong> Bezier spline trunk ascends with sinuous curve; N branches fork off at alternating heights with nascent leaf buds.
+                  <strong className="text-neutral-900">Tree Drops (58% - 68%):</strong> Mature tree drops downward and fades out; leaves cleanly detach from branch twigs.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
                 <div>
-                  <strong className="text-neutral-900">Release & Glide (58% - 85%):</strong> Woody stem dissolves softly; N mature leaves detach from branch tips and loft smoothly into radial pinwheel coordinates.
+                  <strong className="text-neutral-900">Circular Swirl (62% - 85%):</strong> Detached leaves accelerate into a swirling circular vortex orbiting the center as the orbit contracts.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
                 <div>
-                  <strong className="text-neutral-900">Infographic Settle (85% - 100%):</strong> Interlocking radial clover locks in place; flanking text cards slide and fade into view with interactive hover spotlight.
+                  <strong className="text-neutral-900">Pie Chart Settle (85% - 100%):</strong> Leaves coalesce into the exact pristine quadrant pinwheel with clean white cross gap (no center seed). Extra leaves layer behind.
                 </div>
               </li>
             </ul>
@@ -186,7 +185,7 @@ export default function MyPage() {
             <div className="mt-5 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/60 flex items-center gap-3 text-xs text-emerald-900">
               <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
-                Try using the Leaf Count selector (3, 4, 5, 6, 8) to test dynamic balancing!
+                Try toggling 5L, 6L, or 8L to see extra leaves layered behind in the rosette!
               </span>
             </div>
           </div>

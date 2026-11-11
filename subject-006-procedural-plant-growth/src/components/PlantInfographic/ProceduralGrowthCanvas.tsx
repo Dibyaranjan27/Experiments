@@ -1,13 +1,8 @@
 import React, { useRef, useEffect } from 'react';
 import { LeafData } from './types';
-import {
-  generateProceduralTree,
-  getPinwheelLayout,
-  createLeafPath,
-  easeInOutCubic,
-  easeOutBack,
-  clamp
-} from '../../utils/proceduralCurves';
+import { renderBotanicalPlant } from '../../utils/botanicalArt';
+import { createQuadrantLeafPath, getTwoLayerRosetteLayout } from '../../utils/leafGeometry';
+import { clamp, easeInOutCubic } from '../../utils/proceduralCurves';
 
 interface ProceduralGrowthCanvasProps {
   data: LeafData[];
@@ -37,7 +32,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Handle high DPI displays for crisp vector-like rendering
+    // Retina display scaling
     const dpr = window.devicePixelRatio || 1;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
@@ -47,294 +42,130 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     ctx.clearRect(0, 0, width, height);
 
     const centerX = width / 2;
-    const groundY = height * 0.85;
-
-    // Procedural tree geometry
-    const tree = generateProceduralTree(count, width, height);
-
-    // Target pinwheel positions (center of canvas)
+    const groundY = height * 0.86;
     const pinwheelCenterY = height * 0.48;
-    const pinwheelRadius = count === 4 ? 44 : Math.max(34, 48 - count * 1.5);
-    const pinwheelLayout = getPinwheelLayout(count, centerX, pinwheelCenterY, pinwheelRadius);
 
     // --- TIMELINE PHASES ---
-    // 0.00 - 0.18: Germination & Roots
-    // 0.18 - 0.58: Trunk & Branching Growth
-    // 0.58 - 0.85: Stem Dissolve & Leaf Glide into Pinwheel
-    // 0.85 - 1.00: Infographic Settle
+    // 0.00 - 0.58: 5-Stage Botanical Growth (Image 2)
+    // 0.58 - 0.68: Tree Drops downward & Leaves Detach
+    // 0.62 - 0.85: Leaves Swirl in a Circular Vortex
+    // 0.85 - 1.00: Settle into Pristine Asymmetrical Quadrant Pie Chart (Image 1)
 
-    const seedProgress = clamp(progress / 0.18, 0, 1);
-    const stemProgress = clamp((progress - 0.15) / 0.45, 0, 1);
-    const transitionProgress = clamp((progress - 0.55) / 0.3, 0, 1);
-    const infographicProgress = clamp((progress - 0.82) / 0.18, 0, 1);
+    const growthProgress = clamp(progress / 0.58, 0, 1);
+    const dropProgress = clamp((progress - 0.56) / 0.12, 0, 1);
+    const swirlProgress = clamp((progress - 0.60) / 0.25, 0, 1);
+    const settleProgress = clamp((progress - 0.82) / 0.18, 0, 1);
 
-    const stemOpacity = 1 - easeInOutCubic(transitionProgress);
+    // 1. Draw the Botanical Tree & Soil Mound
+    const treeDropY = easeInOutCubic(dropProgress) * 130;
+    const treeOpacity = 1 - easeInOutCubic(dropProgress);
 
-    // 1. Draw Soil Bed & Roots (Fades as we transition to infographic)
-    if (stemOpacity > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = stemOpacity;
-
-      // Subtle ground mound
-      ctx.beginPath();
-      ctx.ellipse(centerX, groundY + 4, 80, 14, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#e8efe6';
-      ctx.fill();
-
-      // Earth particles
-      ctx.fillStyle = '#b7cfb2';
-      for (let i = -4; i <= 4; i++) {
-        ctx.beginPath();
-        ctx.arc(centerX + i * 16 + (i % 2) * 5, groundY + 8 + Math.abs(i) * 2, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Roots growing down
-      if (seedProgress > 0.2) {
-        const rootT = easeInOutCubic((seedProgress - 0.2) / 0.8);
-        ctx.strokeStyle = '#5a784d';
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = 'round';
-
-        tree.roots.forEach((root, idx) => {
-          const delay = idx * 0.15;
-          const rProg = clamp((rootT - delay) / 0.7, 0, 1);
-          if (rProg <= 0) return;
-
-          ctx.beginPath();
-          ctx.moveTo(root.start.x, root.start.y);
-          const curEnd = {
-            x: root.start.x + (root.end.x - root.start.x) * rProg,
-            y: root.start.y + (root.end.y - root.start.y) * rProg
-          };
-          const curC = {
-            x: root.start.x + (root.c1.x - root.start.x) * rProg,
-            y: root.start.y + (root.c1.y - root.start.y) * rProg
-          };
-          ctx.quadraticCurveTo(curC.x, curC.y, curEnd.x, curEnd.y);
-          ctx.stroke();
-        });
-      }
-
-      // Seed Pod (splits open as sprout emerges)
-      const seedSplit = easeInOutCubic(seedProgress) * 7;
-      ctx.fillStyle = '#4a6b40';
-
-      // Left seed shell
-      ctx.beginPath();
-      ctx.ellipse(centerX - seedSplit, groundY, 7, 11, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Right seed shell
-      ctx.beginPath();
-      ctx.ellipse(centerX + seedSplit, groundY, 7, 11, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    // 2. Draw Growing Trunk & Branches
-    if (stemProgress > 0 && stemOpacity > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = stemOpacity;
-
-      // Trunk
-      const trunkT = easeInOutCubic(stemProgress);
-      ctx.strokeStyle = '#3d6132';
-      ctx.lineWidth = 5.5;
-      ctx.lineCap = 'round';
-
-      ctx.beginPath();
-      ctx.moveTo(tree.trunk.start.x, tree.trunk.start.y);
-
-      // Bezier curve interpolation along trunk
-      const trunkPoints = 30;
-      const visiblePoints = Math.floor(trunkPoints * trunkT);
-
-      for (let i = 1; i <= visiblePoints; i++) {
-        const t = i / trunkPoints;
-        const mt = 1 - t;
-        const x = mt * mt * mt * tree.trunk.start.x +
-                  3 * mt * mt * t * tree.trunk.c1.x +
-                  3 * mt * t * t * tree.trunk.c2.x +
-                  t * t * t * tree.trunk.end.x;
-        const y = mt * mt * mt * tree.trunk.start.y +
-                  3 * mt * mt * t * tree.trunk.c1.y +
-                  3 * mt * t * t * tree.trunk.c2.y +
-                  t * t * t * tree.trunk.end.y;
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      // Branches
-      tree.branches.forEach((branch) => {
-        if (stemProgress < branch.maxGrowthProgress * 0.7) return;
-
-        const branchT = clamp(
-          (stemProgress - branch.maxGrowthProgress * 0.7) / (1 - branch.maxGrowthProgress * 0.7),
-          0,
-          1
-        );
-        const easedBranch = easeInOutCubic(branchT);
-
-        ctx.strokeStyle = '#4e7b41';
-        ctx.lineWidth = 3.2;
-
-        ctx.beginPath();
-        ctx.moveTo(branch.start.x, branch.start.y);
-
-        const currentEnd = {
-          x: branch.start.x + (branch.end.x - branch.start.x) * easedBranch,
-          y: branch.start.y + (branch.end.y - branch.start.y) * easedBranch
-        };
-        const currentC1 = {
-          x: branch.start.x + (branch.control1.x - branch.start.x) * easedBranch,
-          y: branch.start.y + (branch.control1.y - branch.start.y) * easedBranch
-        };
-        const currentC2 = {
-          x: branch.start.x + (branch.control2.x - branch.start.x) * easedBranch,
-          y: branch.start.y + (branch.control2.y - branch.start.y) * easedBranch
-        };
-
-        ctx.bezierCurveTo(currentC1.x, currentC1.y, currentC2.x, currentC2.y, currentEnd.x, currentEnd.y);
-        ctx.stroke();
-      });
-
-      ctx.restore();
-    }
-
-    // 3. Draw Leaves (Continuous Transition from Branch Tips to Pinwheel Clover)
-    const leafWidth = count <= 4 ? 68 : Math.max(42, 68 - (count - 4) * 4);
-    const leafHeight = count <= 4 ? 104 : Math.max(68, 104 - (count - 4) * 5);
-    const path2d = new Path2D(createLeafPath(leafWidth, leafHeight));
-
-    data.forEach((leaf, idx) => {
-      const branch = tree.branches[idx];
-      const target = pinwheelLayout[idx];
-      if (!target) return;
-
-      // Determine initial branch bud position
-      const branchT = branch
-        ? clamp((stemProgress - branch.maxGrowthProgress * 0.7) / (1 - branch.maxGrowthProgress * 0.7), 0, 1)
-        : 1;
-
-      if (branchT <= 0.05 && progress < 0.55) return;
-
-      // Start position (at branch tip)
-      const startX = branch ? branch.end.x : centerX;
-      const startY = branch ? branch.end.y : groundY;
-      const startAngle = branch ? branch.tipAngle + Math.PI / 2 : 0;
-      const startScale = easeOutBack(clamp(branchT, 0, 1)) * 0.65;
-
-      // Target position (in pinwheel)
-      const targetX = target.centerPos.x;
-      const targetY = target.centerPos.y;
-      // In radians:
-      const targetAngle = (target.angleDeg + 90) * (Math.PI / 180);
-      const targetScale = 1.0;
-
-      // Interpolate based on transitionProgress (0 -> 1)
-      const tGlide = easeInOutCubic(transitionProgress);
-
-      // Lofted trajectory (slight upward arc while flying)
-      const arcHeight = Math.sin(tGlide * Math.PI) * 40;
-
-      const currentX = startX + (targetX - startX) * tGlide;
-      const currentY = startY + (targetY - startY) * tGlide - arcHeight;
-
-      // Angular interpolation
-      let diffAngle = targetAngle - startAngle;
-      // Shortest angle path
-      while (diffAngle < -Math.PI) diffAngle += Math.PI * 2;
-      while (diffAngle > Math.PI) diffAngle -= Math.PI * 2;
-      const currentAngle = startAngle + diffAngle * tGlide;
-
-      const currentScale = startScale + (targetScale - startScale) * tGlide;
-
-      // Interactive hover states if settled
-      const isActive = activeLeafId === leaf.id;
-      const isAnyActive = activeLeafId !== null;
-      const isDimmed = isAnyActive && !isActive;
-
-      const finalScale = currentScale * (isActive ? 1.08 : isDimmed ? 0.94 : 1);
-      const finalOpacity = isDimmed ? 0.45 : 1;
-
-      ctx.save();
-      ctx.translate(currentX, currentY);
-      ctx.rotate(currentAngle);
-      ctx.scale(finalScale, finalScale);
-      ctx.globalAlpha = finalOpacity;
-
-      // Shadow on active/hover
-      if (isActive) {
-        ctx.shadowColor = 'rgba(23, 62, 33, 0.35)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetY = 6;
-      }
-
-      // Draw Leaf Body
-      ctx.fillStyle = leaf.color;
-      ctx.fill(path2d);
-
-      // Stroke on hover
-      if (isActive) {
-        ctx.strokeStyle = leaf.accentColor || '#ffffff';
-        ctx.lineWidth = 2.5;
-        ctx.stroke(path2d);
-      }
-
-      // Draw Center Vein
-      ctx.beginPath();
-      ctx.moveTo(0, -leafHeight * 0.15);
-      ctx.lineTo(0, -leafHeight * 0.78);
-      ctx.strokeStyle = leaf.accentColor || 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      // Draw Value text if settled and available
-      if (leaf.value && infographicProgress > 0.5) {
-        ctx.save();
-        ctx.rotate(-currentAngle); // Keep text upright
-        ctx.font = `700 ${count <= 4 ? 12 : 10}px 'Plus Jakarta Sans', sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffffff';
-        ctx.globalAlpha = infographicProgress * (isActive ? 1 : 0.85);
-        ctx.fillText(String(leaf.value), 0, -leafHeight * 0.45);
-        ctx.restore();
-      }
-
-      ctx.restore();
+    renderBotanicalPlant({
+      ctx,
+      centerX,
+      groundY,
+      stageProgress: growthProgress,
+      treeDropY,
+      opacity: treeOpacity
     });
 
-    // 4. Central Botanical Seed Core in settled infographic
-    if (infographicProgress > 0.2) {
-      const coreScale = easeOutBack(infographicProgress);
-      ctx.save();
-      ctx.translate(centerX, pinwheelCenterY);
-      ctx.scale(coreScale, coreScale);
+    // 2. Leaf Swirl Vortex & Transition to Pie Chart
+    // Only render swirling/settling leaves once detachment starts (progress > 0.58)
+    if (progress > 0.56) {
+      const bladeSize = 100;
+      const crossGap = 12;
+      const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
+      const quadrantPath = new Path2D(createQuadrantLeafPath(bladeSize, crossGap));
 
-      ctx.beginPath();
-      ctx.arc(0, 0, count === 4 ? 7 : 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#3d7a42';
-      ctx.stroke();
+      // Draw leaves in layer order (Behind leaves first, Front leaves on top, Active leaf last)
+      const sortedIndices = data.map((_, i) => i).sort((a, b) => {
+        const isAActive = activeLeafId === data[a].id;
+        const isBActive = activeLeafId === data[b].id;
+        if (isAActive) return 1;
+        if (isBActive) return -1;
+        return (rosetteLayout[a]?.layerIndex || 0) - (rosetteLayout[b]?.layerIndex || 0);
+      });
 
-      ctx.beginPath();
-      ctx.arc(0, 0, 3, 0, Math.PI * 2);
-      ctx.fillStyle = '#4e8656';
-      ctx.fill();
+      sortedIndices.forEach((index) => {
+        const leaf = data[index];
+        const targetPos = rosetteLayout[index];
+        if (!leaf || !targetPos) return;
 
-      ctx.restore();
+        // Swirl dynamics:
+        // As swirlProgress goes 0 -> 1:
+        // Radius contracts from 140px down to 0
+        // Angle spins by ~2 full revolutions (4*PI) + target angle
+        const tSwirl = easeInOutCubic(swirlProgress);
+        const spinRevolutions = 1.5;
+        const startSpinAngle = (index / count) * Math.PI * 2;
+        const vortexRadius = (1 - tSwirl) * 145;
+
+        // Current orbital angle
+        const currentSpinAngle = startSpinAngle + (1 - tSwirl) * (spinRevolutions * Math.PI * 2);
+
+        // Interpolated position:
+        // Center position shifts from vortex orbit to exact pie chart center
+        const orbitX = centerX + Math.cos(currentSpinAngle) * vortexRadius;
+        const orbitY = pinwheelCenterY + Math.sin(currentSpinAngle) * vortexRadius;
+
+        const currentX = orbitX * (1 - tSwirl) + targetPos.centerOffset.x * tSwirl;
+        const currentY = orbitY * (1 - tSwirl) + targetPos.centerOffset.y * tSwirl;
+
+        // Rotation: spins with orbit, then settles into targetPos.rotationDeg
+        const targetRotRad = (targetPos.rotationDeg * Math.PI) / 180;
+        const currentRotRad = currentSpinAngle * (1 - tSwirl) + targetRotRad * tSwirl;
+
+        // Scale: emerges at 0.6x during detachment, scales to target scale
+        const targetScale = targetPos.scale;
+        const currentScale = 0.65 + (targetScale - 0.65) * tSwirl;
+
+        // Interactive focus once settled
+        const isActive = activeLeafId === leaf.id && settleProgress > 0.5;
+        const isAnyActive = activeLeafId !== null && settleProgress > 0.5;
+        const isDimmed = isAnyActive && !isActive;
+
+        const finalScale = currentScale * (isActive ? 1.08 : isDimmed ? 0.94 : 1);
+        const finalOpacity = isDimmed ? 0.4 : 1;
+
+        ctx.save();
+        ctx.translate(currentX, currentY);
+        ctx.rotate(currentRotRad);
+        ctx.scale(finalScale, finalScale);
+        ctx.globalAlpha = finalOpacity;
+
+        // Shadow on active or behind leaves
+        if (isActive) {
+          ctx.shadowColor = 'rgba(20, 43, 23, 0.35)';
+          ctx.shadowBlur = 14;
+          ctx.shadowOffsetY = 4;
+        } else if (targetPos.isBehind && settleProgress > 0.5) {
+          ctx.shadowColor = 'rgba(20, 43, 23, 0.2)';
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetY = 2;
+        }
+
+        // Draw Pristine Asymmetrical Quadrant Leaf Blade
+        ctx.fillStyle = leaf.color;
+        ctx.fill(quadrantPath);
+
+        // Highlight stroke if active
+        if (isActive) {
+          ctx.strokeStyle = leaf.accentColor || '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.stroke(quadrantPath);
+        }
+
+        ctx.restore();
+      });
+
+      // NOTE: ZERO seed circle drawn here! Center stays purely clean white cross space!
     }
 
   }, [data, progress, width, height, activeLeafId, count]);
 
-  // Click & Hover hit detection on the settled leaves
+  // Hit testing for hover/click on settled pie chart
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.85) return;
+    if (progress < 0.82) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -344,17 +175,18 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
 
     const centerX = width / 2;
     const pinwheelCenterY = height * 0.48;
-    const pinwheelRadius = count === 4 ? 44 : Math.max(34, 48 - count * 1.5);
-    const layout = getPinwheelLayout(count, centerX, pinwheelCenterY, pinwheelRadius);
+    const bladeSize = 100;
+    const crossGap = 12;
+    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
 
     let hoveredId: string | null = null;
     for (let i = 0; i < count; i++) {
-      const target = layout[i];
+      const target = rosetteLayout[i];
       if (!target) continue;
-      const dx = mouseX - target.centerPos.x;
-      const dy = mouseY - target.centerPos.y;
+      const dx = mouseX - target.tipOffset.x;
+      const dy = mouseY - target.tipOffset.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < 48) {
+      if (dist < 55) {
         hoveredId = data[i].id;
         break;
       }
@@ -363,7 +195,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.85) return;
+    if (progress < 0.82) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -373,16 +205,17 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
 
     const centerX = width / 2;
     const pinwheelCenterY = height * 0.48;
-    const pinwheelRadius = count === 4 ? 44 : Math.max(34, 48 - count * 1.5);
-    const layout = getPinwheelLayout(count, centerX, pinwheelCenterY, pinwheelRadius);
+    const bladeSize = 100;
+    const crossGap = 12;
+    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
 
     for (let i = 0; i < count; i++) {
-      const target = layout[i];
+      const target = rosetteLayout[i];
       if (!target) continue;
-      const dx = mouseX - target.centerPos.x;
-      const dy = mouseY - target.centerPos.y;
+      const dx = mouseX - target.tipOffset.x;
+      const dy = mouseY - target.tipOffset.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < 48) {
+      if (dist < 55) {
         onClickLeaf(data[i]);
         break;
       }
@@ -397,7 +230,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       onMouseLeave={() => onHoverLeaf(null)}
       onClick={handleCanvasClick}
       className={`mx-auto transition-transform duration-300 ${
-        progress >= 0.85 ? 'cursor-pointer' : 'cursor-default'
+        progress >= 0.82 ? 'cursor-pointer' : 'cursor-default'
       }`}
     />
   );

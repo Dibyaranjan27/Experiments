@@ -1,6 +1,6 @@
 import React from 'react';
 import { LeafData } from './types';
-import { getPinwheelLayout } from '../../utils/proceduralCurves';
+import { getTwoLayerRosetteLayout, LeafPosition } from '../../utils/leafGeometry';
 
 interface DataCardGroupProps {
   data: LeafData[];
@@ -18,47 +18,44 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
   opacity = 1
 }) => {
   const count = data.length;
+  const positions: LeafPosition[] = getTwoLayerRosetteLayout(count, 0, 0, 100, 12);
 
-  // Split cards into Left and Right flanks based on angles
-  // When count is 4, match the exact positions of the reference image:
-  // Left: Empathy (Top-Left), Prevention (Bottom-Left)
-  // Right: Innovation (Top-Right), Personalization (Bottom-Right)
-  const layout = getPinwheelLayout(count, 0, 0, 50);
-
-  const leftCards: Array<{ leaf: LeafData; index: number; layoutPos: any }> = [];
-  const rightCards: Array<{ leaf: LeafData; index: number; layoutPos: any }> = [];
+  const leftCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
+  const rightCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
 
   if (count === 4) {
-    // Exact mapping for 4 leaves:
+    // Exact mapping for reference image:
     // data[3] is Empathy (Top-Left)
     // data[2] is Prevention (Bottom-Left)
     // data[0] is Innovation (Top-Right)
     // data[1] is Personalization (Bottom-Right)
     leftCards.push(
-      { leaf: data[3], index: 3, layoutPos: layout[3] },
-      { leaf: data[2], index: 2, layoutPos: layout[2] }
+      { leaf: data[3], index: 3, pos: positions[3] },
+      { leaf: data[2], index: 2, pos: positions[2] }
     );
     rightCards.push(
-      { leaf: data[0], index: 0, layoutPos: layout[0] },
-      { leaf: data[1], index: 1, layoutPos: layout[1] }
+      { leaf: data[0], index: 0, pos: positions[0] },
+      { leaf: data[1], index: 1, pos: positions[1] }
     );
   } else {
     // Dynamic grouping for arbitrary N
     data.forEach((leaf, i) => {
-      const pos = layout[i];
+      const pos = positions[i];
+      if (!pos) return;
       if (pos.side === 'left') {
-        leftCards.push({ leaf, index: i, layoutPos: pos });
+        leftCards.push({ leaf, index: i, pos });
       } else {
-        rightCards.push({ leaf, index: i, layoutPos: pos });
+        rightCards.push({ leaf, index: i, pos });
       }
     });
 
-    // Sort top-to-bottom within each column
-    leftCards.sort((a, b) => a.layoutPos.angleRad - b.layoutPos.angleRad);
-    rightCards.sort((a, b) => a.layoutPos.angleRad - b.layoutPos.angleRad);
+    // Sort: Front leaves first, then Behind leaves
+    leftCards.sort((a, b) => (a.pos.isBehind ? 1 : 0) - (b.pos.isBehind ? 1 : 0));
+    rightCards.sort((a, b) => (a.pos.isBehind ? 1 : 0) - (b.pos.isBehind ? 1 : 0));
   }
 
-  const renderCard = (leaf: LeafData, align: 'left' | 'right') => {
+  const renderCard = (item: { leaf: LeafData; index: number; pos: LeafPosition }, align: 'left' | 'right') => {
+    const { leaf, pos } = item;
     const isActive = activeLeafId === leaf.id;
     const isAnyActive = activeLeafId !== null;
     const isDimmed = isAnyActive && !isActive;
@@ -76,10 +73,12 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
             ? 'bg-white/95 border-emerald-400 shadow-xl ring-2 ring-emerald-500/20 translate-y-[-2px]'
             : isDimmed
             ? 'opacity-35 bg-transparent border-transparent hover:opacity-75'
+            : pos.isBehind
+            ? 'bg-emerald-50/40 border-emerald-100/50 hover:bg-white/80 hover:shadow-md'
             : 'bg-white/40 border-transparent hover:bg-white/80 hover:border-emerald-200/60 hover:shadow-md'
         }`}
       >
-        {/* Subtle accent border line on hover/active */}
+        {/* Accent border bar on active */}
         <div
           className={`absolute top-0 bottom-0 w-1 rounded-full transition-all duration-300 ${
             align === 'left' ? 'right-0' : 'left-0'
@@ -93,7 +92,7 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
         <div className={`flex items-center gap-2 mb-2 ${align === 'left' ? 'justify-end' : 'justify-start'}`}>
           {align === 'right' && (
             <span
-              className="w-3 h-3 rounded-full transition-transform duration-300 group-hover:scale-125"
+              className="w-3.5 h-3.5 rounded-full transition-transform duration-300 group-hover:scale-125"
               style={{ backgroundColor: leaf.color }}
             />
           )}
@@ -105,7 +104,7 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
           </h3>
           {align === 'left' && (
             <span
-              className="w-3 h-3 rounded-full transition-transform duration-300 group-hover:scale-125"
+              className="w-3.5 h-3.5 rounded-full transition-transform duration-300 group-hover:scale-125"
               style={{ backgroundColor: leaf.color }}
             />
           )}
@@ -115,8 +114,14 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
           {leaf.description}
         </p>
 
-        {leaf.value && (
-          <div className={`mt-3 flex items-center gap-1.5 ${align === 'left' ? 'justify-end' : 'justify-start'}`}>
+        {/* Badge area */}
+        <div className={`mt-3 flex items-center gap-2 ${align === 'left' ? 'justify-end' : 'justify-start'}`}>
+          {pos.isBehind && (
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 border border-stone-200">
+              Layer: Behind
+            </span>
+          )}
+          {leaf.value && (
             <span
               className="text-xs font-semibold px-2.5 py-0.5 rounded-full"
               style={{
@@ -126,8 +131,8 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
             >
               Weight: {leaf.value}
             </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   };
@@ -139,12 +144,12 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
     >
       {/* Left Column Cards */}
       <div className="flex flex-col justify-around gap-6 md:gap-12">
-        {leftCards.map(item => renderCard(item.leaf, 'left'))}
+        {leftCards.map(item => renderCard(item, 'left'))}
       </div>
 
       {/* Right Column Cards */}
       <div className="flex flex-col justify-around gap-6 md:gap-12">
-        {rightCards.map(item => renderCard(item.leaf, 'right'))}
+        {rightCards.map(item => renderCard(item, 'right'))}
       </div>
     </div>
   );

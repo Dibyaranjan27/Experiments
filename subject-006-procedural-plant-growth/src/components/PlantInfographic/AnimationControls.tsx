@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, Sprout, GitBranch, Wind, PieChart } from 'lucide-react';
+import { Play, Pause, RotateCcw, Sprout, Trees, Wind, PieChart } from 'lucide-react';
 
 interface AnimationControlsProps {
   isPlaying: boolean;
@@ -25,13 +25,13 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
   onChangeSpeed
 }) => {
   const stages = [
-    { label: 'Germinate', progress: 0.12, icon: Sprout },
-    { label: 'Branch', progress: 0.48, icon: GitBranch },
-    { label: 'Release', progress: 0.72, icon: Wind },
-    { label: 'Infographic', progress: 1.0, icon: PieChart },
+    { label: 'Sprout', progress: 0.12, icon: Sprout },
+    { label: 'Grow Tree', progress: 0.52, icon: Trees },
+    { label: 'Drop & Swirl', progress: 0.72, icon: Wind },
+    { label: 'Pie Chart', progress: 1.0, icon: PieChart },
   ];
 
-  const presetCounts = [3, 4, 5, 6, 8];
+  const presetCounts = [4, 5, 6, 8];
 
   return (
     <div className="w-full max-w-4xl mx-auto mt-10 p-4 md:p-6 rounded-3xl bg-white/80 backdrop-blur-md border border-neutral-200/80 shadow-lg shadow-emerald-950/5">
@@ -77,7 +77,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto py-1">
           {stages.map(stage => {
             const Icon = stage.icon;
-            const isCurrent = Math.abs(progress - stage.progress) < 0.15 || (stage.progress === 1.0 && progress >= 0.85);
+            const isCurrent = Math.abs(progress - stage.progress) < 0.14 || (stage.progress === 1.0 && progress >= 0.85);
 
             return (
               <button
@@ -100,7 +100,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
       {/* Middle Row: Continuous Timeline Scrubber */}
       <div className="py-4">
         <div className="flex items-center justify-between text-xs font-medium text-neutral-500 mb-1.5">
-          <span>Life Cycle Timeline</span>
+          <span>Life Cycle Timeline (Seed $\to$ Tree $\to$ Swirl $\to$ Pie Chart)</span>
           <span className="font-mono text-emerald-800 font-semibold">{Math.round(progress * 100)}%</span>
         </div>
         <input
@@ -117,31 +117,26 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
       {/* Bottom Row: Dynamic Leaves Count Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-100 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-neutral-700">Dynamic Leaves Count:</span>
+          <span className="font-semibold text-neutral-700">Dynamic Leaves:</span>
           <div className="flex items-center gap-1">
             {presetCounts.map(count => (
               <button
                 key={count}
                 onClick={() => onChangeLeafCount(count)}
-                className={`w-7 h-7 rounded-lg font-bold flex items-center justify-center transition-all ${
+                className={`px-3 h-7 rounded-lg font-bold flex items-center justify-center transition-all ${
                   leafCount === count
                     ? 'bg-emerald-700 text-white shadow-xs scale-105'
                     : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
                 }`}
               >
-                {count}
+                {count} {count === 4 ? '(Spec)' : count > 4 ? '(+Behind)' : ''}
               </button>
             ))}
           </div>
-          {leafCount === 4 && (
-            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-              Reference Spec (4 Leaves)
-            </span>
-          )}
         </div>
 
         <span className="text-neutral-500">
-          Tip: Hover over any leaf or card to inspect details.
+          Tip: Leaves beyond 4 are placed in the &apos;Behind&apos; layer. Hovering brings them forward.
         </span>
       </div>
     </div>

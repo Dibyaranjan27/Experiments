@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { LeafData } from './types';
-import { getPinwheelLayout, createLeafPath } from '../../utils/proceduralCurves';
+import { createQuadrantLeafPath, getTwoLayerRosetteLayout, LeafPosition } from '../../utils/leafGeometry';
 
 interface LeafPinwheelProps {
   data: LeafData[];
@@ -23,19 +23,32 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
   const viewBoxSize = 420;
   const center = viewBoxSize / 2;
 
-  // Spacing and radius tuned for proportional clover/pie aesthetics
-  // For 4 leaves, matches the reference image spacing and quadrant angles
-  const radius = count === 4 ? 44 : Math.max(34, 48 - count * 1.5);
-  const leafWidth = count <= 4 ? 68 : Math.max(42, 68 - (count - 4) * 4);
-  const leafHeight = count <= 4 ? 104 : Math.max(68, 104 - (count - 4) * 5);
+  // Blade dimensions matching reference image proportions
+  const bladeSize = 100;
+  const crossGap = 12;
 
-  const layout = useMemo(() => {
-    return getPinwheelLayout(count, center, center, radius);
-  }, [count, center, radius]);
+  const positions: LeafPosition[] = useMemo(() => {
+    return getTwoLayerRosetteLayout(count, center, center, bladeSize, crossGap);
+  }, [count, center, bladeSize, crossGap]);
 
-  const leafPath = useMemo(() => {
-    return createLeafPath(leafWidth, leafHeight);
-  }, [leafWidth, leafHeight]);
+  const quadrantPath = useMemo(() => {
+    return createQuadrantLeafPath(bladeSize, crossGap);
+  }, [bladeSize, crossGap]);
+
+  // Sort draw order so BEHIND leaves are rendered first, FRONT leaves on top,
+  // and ACTIVE leaf is rendered last (highest z-order)
+  const sortedIndices = useMemo(() => {
+    return data.map((_, i) => i).sort((a, b) => {
+      const posA = positions[a];
+      const posB = positions[b];
+      const isAActive = activeLeafId === data[a].id;
+      const isBActive = activeLeafId === data[b].id;
+
+      if (isAActive) return 1;
+      if (isBActive) return -1;
+      return (posA?.layerIndex || 0) - (posB?.layerIndex || 0);
+    });
+  }, [data, positions, activeLeafId]);
 
   return (
     <div
@@ -52,145 +65,78 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
         className="w-full h-full overflow-visible drop-shadow-sm"
       >
         <defs>
-          {/* Soft ambient blur filter for hover glow */}
-          <filter id="leaf-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="6" stdDeviation="8" floodOpacity="0.22" floodColor="#1e3a1e" />
+          {/* Subtle soft shadow filter for active and behind leaves */}
+          <filter id="leaf-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.25" floodColor="#142b17" />
           </filter>
-
-          {/* Core negative space radial gradient */}
-          <radialGradient id="center-soft-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-            <stop offset="80%" stopColor="#ffffff" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
+          <filter id="behind-shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="2" stdDeviation="4" floodOpacity="0.18" floodColor="#142b17" />
+          </filter>
         </defs>
 
-        {/* Ambient center aura */}
-        <circle
-          cx={center}
-          cy={center}
-          r={radius + 30}
-          fill="url(#center-soft-glow)"
-          className="pointer-events-none"
-        />
-
         {/* Dynamic Leaves Group */}
-        <g className="leaf-group">
-          {data.map((leaf, index) => {
-            const pos = layout[index];
-            if (!pos) return null;
+        <g className="leaf-pie-chart">
+          {sortedIndices.map(index => {
+            const leaf = data[index];
+            const pos = positions[index];
+            if (!leaf || !pos) return null;
 
             const isActive = activeLeafId === leaf.id;
             const isAnyActive = activeLeafId !== null;
             const isDimmed = isAnyActive && !isActive;
 
-            // In screen coordinates:
-            // angleDeg is angle of direction vector.
-            // When oriented pointing along -Y (up), rotation is angleDeg + 90
-            let rotationDeg = pos.angleDeg + 90;
-            if (count === 4) {
-              // Exact angle adjustments for the 4-leaf reference image:
-              // Top-Right: 45° | Bottom-Right: 315° (-45°) | Bottom-Left: 225° (-135°) | Top-Left: 135°
-              // The reference leaves have their rounded backs curved outwards
-              if (pos.angleDeg === 45) rotationDeg = 45 + 90;
-              if (pos.angleDeg === 315) rotationDeg = 315 + 90;
-              if (pos.angleDeg === 225) rotationDeg = 225 + 90;
-              if (pos.angleDeg === 135) rotationDeg = 135 + 90;
-            }
+            // Behind leaves are slightly darker and scaled down unless active
+            const currentScale = isActive
+              ? (pos.isBehind ? 1.08 : 1.06)
+              : isDimmed
+              ? pos.scale * 0.94
+              : pos.scale;
 
-            // Layering ("behind and all"):
-            // Each leaf can have subtle depth stacking.
-            // Active leaf pops to the front with higher scale and shadow.
-            const leafTransform = `
-              translate(${pos.centerPos.x}, ${pos.centerPos.y})
-              rotate(${rotationDeg})
-              scale(${isActive ? 1.09 : isDimmed ? 0.94 : 1})
-            `;
+            const currentOpacity = isDimmed ? 0.35 : 1;
 
             return (
               <g
                 key={leaf.id}
                 id={`leaf-${leaf.id}`}
-                className="cursor-pointer transition-all duration-300 ease-out group"
+                className="cursor-pointer transition-all duration-300 ease-out"
                 style={{
-                  transformOrigin: `${pos.centerPos.x}px ${pos.centerPos.y}px`,
-                  filter: isActive ? 'url(#leaf-glow)' : 'none',
-                  opacity: isDimmed ? 0.45 : 1,
-                  zIndex: isActive ? 40 : 10 + index
+                  transformOrigin: `${center}px ${center}px`,
+                  opacity: currentOpacity,
+                  filter: isActive ? 'url(#leaf-shadow)' : pos.isBehind ? 'url(#behind-shadow)' : 'none'
                 }}
                 onMouseEnter={() => onHoverLeaf(leaf.id)}
                 onMouseLeave={() => onHoverLeaf(null)}
                 onClick={() => onClickLeaf(leaf)}
               >
-                {/* Main Leaf Body */}
+                {/* Asymmetrical Quadrant Leaf Blade */}
                 <path
-                  d={leafPath}
+                  d={quadrantPath}
                   fill={leaf.color}
-                  stroke={isActive ? (leaf.accentColor || '#ffffff') : 'transparent'}
-                  strokeWidth={isActive ? 2.5 : 0}
-                  className="transition-colors duration-300"
-                  transform={leafTransform}
+                  transform={`
+                    translate(${center}, ${center})
+                    rotate(${pos.rotationDeg})
+                    scale(${currentScale})
+                  `}
+                  className="transition-transform duration-300 ease-out"
                 />
 
-                {/* Subtle Leaf Spine / Center Vein */}
-                <line
-                  x1="0"
-                  y1={-leafHeight * 0.15}
-                  x2="0"
-                  y2={-leafHeight * 0.78}
-                  stroke={leaf.accentColor || 'rgba(255, 255, 255, 0.35)'}
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeOpacity="0.4"
-                  transform={leafTransform}
-                  className="pointer-events-none transition-opacity duration-300"
-                />
-
-                {/* Optional Value or Icon Badge on Leaf tip or center */}
-                {leaf.value && (
-                  <text
-                    x="0"
-                    y={-leafHeight * 0.5}
-                    transform={leafTransform}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill="#ffffff"
-                    fontSize={count <= 4 ? "12" : "10"}
-                    fontWeight="700"
-                    fillOpacity={isActive ? "1" : "0.75"}
-                    className="pointer-events-none transition-all duration-300 select-none font-sans"
-                    style={{
-                      // Counter-rotate text so it stays upright and legible!
-                      transform: `${leafTransform} rotate(${-rotationDeg})`
-                    }}
-                  >
-                    {leaf.value}
-                  </text>
+                {/* Subtle behind indicator ring if leaf is in background layer */}
+                {pos.isBehind && !isActive && (
+                  <circle
+                    cx={pos.tipOffset.x}
+                    cy={pos.tipOffset.y}
+                    r={3}
+                    fill={leaf.accentColor || '#ffffff'}
+                    fillOpacity={0.6}
+                    className="pointer-events-none"
+                  />
                 )}
               </g>
             );
           })}
         </g>
 
-        {/* Central Botanical Seed Core / Nodule */}
-        <circle
-          cx={center}
-          cy={center}
-          r={count === 4 ? 7 : 8}
-          fill="#ffffff"
-          stroke="#3d7a42"
-          strokeWidth="2.5"
-          className="drop-shadow-sm transition-transform duration-300 hover:scale-125 cursor-pointer"
-        >
-          <title>Seed Core</title>
-        </circle>
-        <circle
-          cx={center}
-          cy={center}
-          r={count === 4 ? 3 : 3.5}
-          fill="#4e8656"
-          className="pointer-events-none"
-        />
+        {/* Note: ZERO seed circle in the center! Clean white cross space only. */}
       </svg>
     </div>
   );
