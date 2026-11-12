@@ -18,7 +18,7 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
   opacity = 1
 }) => {
   const count = data.length;
-  const positions: LeafPosition[] = getTwoLayerRosetteLayout(count, 0, 0, 100, 12);
+  const positions: LeafPosition[] = getTwoLayerRosetteLayout(count, 0, 0);
 
   const leftCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
   const rightCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
@@ -49,12 +49,11 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
       }
     });
 
-    // Sort: Front leaves first, then Behind leaves
     leftCards.sort((a, b) => (a.pos.isBehind ? 1 : 0) - (b.pos.isBehind ? 1 : 0));
     rightCards.sort((a, b) => (a.pos.isBehind ? 1 : 0) - (b.pos.isBehind ? 1 : 0));
   }
 
-  const renderCard = (item: { leaf: LeafData; index: number; pos: LeafPosition }, align: 'left' | 'right') => {
+  const renderCard = (item: { leaf: LeafData; index: number; pos: LeafPosition }) => {
     const { leaf, pos } = item;
     const isActive = activeLeafId === leaf.id;
     const isAnyActive = activeLeafId !== null;
@@ -66,90 +65,48 @@ export const DataCardGroup: React.FC<DataCardGroupProps> = ({
         onMouseEnter={() => onHoverLeaf(leaf.id)}
         onMouseLeave={() => onHoverLeaf(null)}
         onClick={() => onClickLeaf(leaf)}
-        className={`group relative cursor-pointer p-5 rounded-2xl transition-all duration-300 ease-out border ${
-          align === 'left' ? 'text-right' : 'text-left'
-        } ${
+        className={`group text-left cursor-pointer transition-all duration-300 ease-out p-4 rounded-xl ${
           isActive
-            ? 'bg-white/95 border-emerald-400 shadow-xl ring-2 ring-emerald-500/20 translate-y-[-2px]'
+            ? 'bg-emerald-50/80 shadow-md ring-1 ring-emerald-500/20 translate-x-1'
             : isDimmed
-            ? 'opacity-35 bg-transparent border-transparent hover:opacity-75'
-            : pos.isBehind
-            ? 'bg-emerald-50/40 border-emerald-100/50 hover:bg-white/80 hover:shadow-md'
-            : 'bg-white/40 border-transparent hover:bg-white/80 hover:border-emerald-200/60 hover:shadow-md'
+            ? 'opacity-35 hover:opacity-75'
+            : 'hover:bg-neutral-50/80'
         }`}
       >
-        {/* Accent border bar on active */}
-        <div
-          className={`absolute top-0 bottom-0 w-1 rounded-full transition-all duration-300 ${
-            align === 'left' ? 'right-0' : 'left-0'
-          }`}
-          style={{
-            backgroundColor: isActive ? leaf.color : 'transparent',
-            opacity: isActive ? 1 : 0
-          }}
-        />
-
-        <div className={`flex items-center gap-2 mb-2 ${align === 'left' ? 'justify-end' : 'justify-start'}`}>
-          {align === 'right' && (
-            <span
-              className="w-3.5 h-3.5 rounded-full transition-transform duration-300 group-hover:scale-125"
-              style={{ backgroundColor: leaf.color }}
-            />
-          )}
+        <div className="flex items-center gap-2 mb-2">
           <h3
             className="text-xl md:text-2xl font-bold tracking-tight transition-colors duration-200"
-            style={{ color: isActive ? leaf.color : '#1a3a1f' }}
+            style={{ color: isActive ? leaf.color : '#1f3d2a' }}
           >
             {leaf.title}
           </h3>
-          {align === 'left' && (
-            <span
-              className="w-3.5 h-3.5 rounded-full transition-transform duration-300 group-hover:scale-125"
-              style={{ backgroundColor: leaf.color }}
-            />
+          {pos.isBehind && (
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200">
+              Behind
+            </span>
           )}
         </div>
 
-        <p className="text-sm md:text-base text-neutral-600 leading-relaxed max-w-sm font-normal">
+        <p className="text-sm md:text-[15px] text-neutral-600 leading-relaxed font-normal max-w-sm">
           {leaf.description}
         </p>
-
-        {/* Badge area */}
-        <div className={`mt-3 flex items-center gap-2 ${align === 'left' ? 'justify-end' : 'justify-start'}`}>
-          {pos.isBehind && (
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 border border-stone-200">
-              Layer: Behind
-            </span>
-          )}
-          {leaf.value && (
-            <span
-              className="text-xs font-semibold px-2.5 py-0.5 rounded-full"
-              style={{
-                backgroundColor: `${leaf.color}18`,
-                color: leaf.color
-              }}
-            >
-              Weight: {leaf.value}
-            </span>
-          )}
-        </div>
       </div>
     );
   };
 
   return (
     <div
-      className="w-full grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-16 pointer-events-auto transition-opacity duration-700 ease-out"
+      className="w-full grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-20 pointer-events-auto transition-opacity duration-700 ease-out"
       style={{ opacity }}
     >
-      {/* Left Column Cards */}
-      <div className="flex flex-col justify-around gap-6 md:gap-12">
-        {leftCards.map(item => renderCard(item, 'left'))}
+      {/* Left Column (Empathy & Prevention) */}
+      <div className="flex flex-col justify-between py-2 gap-8 md:gap-14">
+        {leftCards.map(item => renderCard(item))}
       </div>
 
-      {/* Right Column Cards */}
-      <div className="flex flex-col justify-around gap-6 md:gap-12">
-        {rightCards.map(item => renderCard(item, 'right'))}
+      {/* Right Column (Innovation & Personalization) */}
+      <div className="flex flex-col justify-between py-2 gap-8 md:gap-14">
+        {rightCards.map(item => renderCard(item))}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { LeafData } from './types';
 import { renderBotanicalPlant } from '../../utils/botanicalArt';
-import { createQuadrantLeafPath, getTwoLayerRosetteLayout } from '../../utils/leafGeometry';
+import { getTwoLayerRosetteLayout } from '../../utils/leafGeometry';
 import { clamp, easeInOutCubic } from '../../utils/proceduralCurves';
 
 interface ProceduralGrowthCanvasProps {
@@ -42,14 +42,14 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     ctx.clearRect(0, 0, width, height);
 
     const centerX = width / 2;
-    const groundY = height * 0.86;
-    const pinwheelCenterY = height * 0.48;
+    const groundY = height * 0.88;
+    const pinwheelCenterY = height / 2;
 
     // --- TIMELINE PHASES ---
-    // 0.00 - 0.58: 5-Stage Botanical Growth (Image 2)
+    // 0.00 - 0.58: 5-Stage Botanical Growth (Soil & Plant)
     // 0.58 - 0.68: Tree Drops downward & Leaves Detach
-    // 0.62 - 0.85: Leaves Swirl in a Circular Vortex
-    // 0.85 - 1.00: Settle into Pristine Asymmetrical Quadrant Pie Chart (Image 1)
+    // 0.62 - 0.85: Leaves Swirl in a Circular Orbit
+    // 0.85 - 1.00: Settle into Pristine Reference Leaf Pattern
 
     const growthProgress = clamp(progress / 0.58, 0, 1);
     const dropProgress = clamp((progress - 0.56) / 0.12, 0, 1);
@@ -57,7 +57,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     const settleProgress = clamp((progress - 0.82) / 0.18, 0, 1);
 
     // 1. Draw the Botanical Tree & Soil Mound
-    const treeDropY = easeInOutCubic(dropProgress) * 130;
+    const treeDropY = easeInOutCubic(dropProgress) * 140;
     const treeOpacity = 1 - easeInOutCubic(dropProgress);
 
     renderBotanicalPlant({
@@ -70,12 +70,8 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     });
 
     // 2. Leaf Swirl Vortex & Transition to Pie Chart
-    // Only render swirling/settling leaves once detachment starts (progress > 0.58)
     if (progress > 0.56) {
-      const bladeSize = 100;
-      const crossGap = 12;
-      const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
-      const quadrantPath = new Path2D(createQuadrantLeafPath(bladeSize, crossGap));
+      const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY);
 
       // Draw leaves in layer order (Behind leaves first, Front leaves on top, Active leaf last)
       const sortedIndices = data.map((_, i) => i).sort((a, b) => {
@@ -91,31 +87,29 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         const targetPos = rosetteLayout[index];
         if (!leaf || !targetPos) return;
 
+        // Path2D for this leaf's exact geometry
+        const leafPath2D = new Path2D(targetPos.pathD);
+
         // Swirl dynamics:
-        // As swirlProgress goes 0 -> 1:
-        // Radius contracts from 140px down to 0
-        // Angle spins by ~2 full revolutions (4*PI) + target angle
         const tSwirl = easeInOutCubic(swirlProgress);
         const spinRevolutions = 1.5;
         const startSpinAngle = (index / count) * Math.PI * 2;
-        const vortexRadius = (1 - tSwirl) * 145;
+        const vortexRadius = (1 - tSwirl) * 140;
 
-        // Current orbital angle
         const currentSpinAngle = startSpinAngle + (1 - tSwirl) * (spinRevolutions * Math.PI * 2);
 
-        // Interpolated position:
         // Center position shifts from vortex orbit to exact pie chart center
         const orbitX = centerX + Math.cos(currentSpinAngle) * vortexRadius;
         const orbitY = pinwheelCenterY + Math.sin(currentSpinAngle) * vortexRadius;
 
-        const currentX = orbitX * (1 - tSwirl) + targetPos.centerOffset.x * tSwirl;
-        const currentY = orbitY * (1 - tSwirl) + targetPos.centerOffset.y * tSwirl;
+        const currentX = orbitX * (1 - tSwirl) + centerX * tSwirl;
+        const currentY = orbitY * (1 - tSwirl) + pinwheelCenterY * tSwirl;
 
-        // Rotation: spins with orbit, then settles into targetPos.rotationDeg
+        // Rotation: spins with orbit, then settles into target rotation
         const targetRotRad = (targetPos.rotationDeg * Math.PI) / 180;
         const currentRotRad = currentSpinAngle * (1 - tSwirl) + targetRotRad * tSwirl;
 
-        // Scale: emerges at 0.6x during detachment, scales to target scale
+        // Scale
         const targetScale = targetPos.scale;
         const currentScale = 0.65 + (targetScale - 0.65) * tSwirl;
 
@@ -125,7 +119,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         const isDimmed = isAnyActive && !isActive;
 
         const finalScale = currentScale * (isActive ? 1.08 : isDimmed ? 0.94 : 1);
-        const finalOpacity = isDimmed ? 0.4 : 1;
+        const finalOpacity = isDimmed ? 0.35 : 1;
 
         ctx.save();
         ctx.translate(currentX, currentY);
@@ -144,21 +138,14 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
           ctx.shadowOffsetY = 2;
         }
 
-        // Draw Pristine Asymmetrical Quadrant Leaf Blade
-        ctx.fillStyle = leaf.color;
-        ctx.fill(quadrantPath);
-
-        // Highlight stroke if active
-        if (isActive) {
-          ctx.strokeStyle = leaf.accentColor || '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.stroke(quadrantPath);
-        }
+        // Draw Pristine Leaf
+        ctx.fillStyle = leaf.color || targetPos.color;
+        ctx.fill(leafPath2D);
 
         ctx.restore();
       });
 
-      // NOTE: ZERO seed circle drawn here! Center stays purely clean white cross space!
+      // ZERO seed circle in the center!
     }
 
   }, [data, progress, width, height, activeLeafId, count]);
@@ -174,10 +161,8 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     const mouseY = e.clientY - rect.top;
 
     const centerX = width / 2;
-    const pinwheelCenterY = height * 0.48;
-    const bladeSize = 100;
-    const crossGap = 12;
-    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
+    const pinwheelCenterY = height / 2;
+    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY);
 
     let hoveredId: string | null = null;
     for (let i = 0; i < count; i++) {
@@ -204,10 +189,8 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     const mouseY = e.clientY - rect.top;
 
     const centerX = width / 2;
-    const pinwheelCenterY = height * 0.48;
-    const bladeSize = 100;
-    const crossGap = 12;
-    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY, bladeSize, crossGap);
+    const pinwheelCenterY = height / 2;
+    const rosetteLayout = getTwoLayerRosetteLayout(count, centerX, pinwheelCenterY);
 
     for (let i = 0; i < count; i++) {
       const target = rosetteLayout[i];

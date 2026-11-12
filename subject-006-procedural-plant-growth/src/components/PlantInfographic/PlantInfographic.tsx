@@ -2,14 +2,14 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { LeafData, PlantInfographicProps } from './types';
 import { PRESET_4_LEAVES, getPresetByCount } from '../../utils/presets';
 import { ProceduralGrowthCanvas } from './ProceduralGrowthCanvas';
-import { DataCardGroup } from './DataCardGroup';
 import { AnimationControls } from './AnimationControls';
+import { getTwoLayerRosetteLayout, LeafPosition } from '../../utils/leafGeometry';
 import { clamp } from '../../utils/proceduralCurves';
 
 export const PlantInfographic: React.FC<PlantInfographicProps> = ({
   data: propData,
   title = "Whole Self-Care",
-  subtitle = "Roots Behavioral Health takes a unique approach to well-being.\n\nCombining empathy, innovation, personalization, and preventative mental healthcare, we treat the whole individual to help people live happier, healthier, more fulfilling lives.",
+  subtitle = "Roots Behavioral Health takes a unique approach to well-being.\n\nCombining empathy, innovation, personalization, and preventative mental healthcare,\nwe treat the whole individual to help people live happier, healthier, more fulfilling lives.",
   autoPlay = true,
   loop = false,
   playbackSpeed = 1,
@@ -20,12 +20,11 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
   const [leafCount, setLeafCount] = useState<number>(propData ? propData.length : 4);
   const [data, setData] = useState<LeafData[]>(propData || PRESET_4_LEAVES);
 
-  const [progress, setProgress] = useState<number>(0);
+  const [progress, setProgress] = useState<number>(autoPlay ? 0 : 1.0);
   const [isPlaying, setIsPlaying] = useState<boolean>(autoPlay);
   const [speed, setSpeed] = useState<number>(playbackSpeed);
   const [activeLeafId, setActiveLeafId] = useState<string | null>(null);
 
-  // When external data changes, update state
   useEffect(() => {
     if (propData) {
       setData(propData);
@@ -33,7 +32,6 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
     }
   }, [propData]);
 
-  // Handle changing leaf count dynamically
   const handleLeafCountChange = (count: number) => {
     setLeafCount(count);
     const newData = getPresetByCount(count);
@@ -58,7 +56,7 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
 
   // Animation RAF loop
   const lastTimeRef = useRef<number | null>(null);
-  const totalDuration = 6.0; // 6 seconds for full botanical lifecycle
+  const totalDuration = 6.0;
 
   useEffect(() => {
     if (!isPlaying) {
@@ -116,51 +114,127 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
     setProgress(clamp(val, 0, 1));
   };
 
-  // Card opacity smoothly fades in during phase 4 (progress 0.8 -> 1.0)
-  const cardOpacity = clamp((progress - 0.78) / 0.22, 0, 1);
+  const cardOpacity = clamp((progress - 0.70) / 0.30, 0, 1);
+
+  // Group data cards into Left and Right columns
+  const positions: LeafPosition[] = getTwoLayerRosetteLayout(data.length, 0, 0);
+  const leftCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
+  const rightCards: Array<{ leaf: LeafData; index: number; pos: LeafPosition }> = [];
+
+  if (data.length === 4) {
+    // Exact reference mapping:
+    // Left: Empathy (TL, index 3), Prevention (BL, index 2)
+    // Right: Innovation (TR, index 0), Personalization (BR, index 1)
+    leftCards.push(
+      { leaf: data[3], index: 3, pos: positions[3] },
+      { leaf: data[2], index: 2, pos: positions[2] }
+    );
+    rightCards.push(
+      { leaf: data[0], index: 0, pos: positions[0] },
+      { leaf: data[1], index: 1, pos: positions[1] }
+    );
+  } else {
+    data.forEach((leaf, i) => {
+      const pos = positions[i];
+      if (!pos) return;
+      if (pos.side === 'left') {
+        leftCards.push({ leaf, index: i, pos });
+      } else {
+        rightCards.push({ leaf, index: i, pos });
+      }
+    });
+  }
+
+  const renderCard = (item: { leaf: LeafData; index: number; pos: LeafPosition }) => {
+    const { leaf, pos } = item;
+    const isActive = activeLeafId === leaf.id;
+    const isAnyActive = activeLeafId !== null;
+    const isDimmed = isAnyActive && !isActive;
+
+    return (
+      <div
+        key={leaf.id}
+        onMouseEnter={() => handleHoverLeaf(leaf.id)}
+        onMouseLeave={() => handleHoverLeaf(null)}
+        onClick={() => handleClickLeaf(leaf)}
+        className={`group text-left cursor-pointer transition-all duration-300 ease-out py-2 px-3 rounded-xl ${
+          isActive
+            ? 'bg-emerald-50/90 shadow-sm ring-1 ring-emerald-400/40 translate-x-1'
+            : isDimmed
+            ? 'opacity-35 hover:opacity-75'
+            : 'hover:bg-neutral-50/80'
+        }`}
+      >
+        <div className="flex items-center gap-2 mb-1.5">
+          <h3
+            className="text-xl md:text-2xl font-bold tracking-tight transition-colors duration-200"
+            style={{ color: isActive ? leaf.color : '#1e3d29' }}
+          >
+            {leaf.title}
+          </h3>
+          {pos.isBehind && (
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200">
+              Behind
+            </span>
+          )}
+        </div>
+
+        <p className="text-[14px] md:text-[15px] text-neutral-600 leading-relaxed font-normal max-w-[280px]">
+          {leaf.description}
+        </p>
+      </div>
+    );
+  };
 
   return (
-    <div className={`w-full max-w-6xl mx-auto px-4 py-8 md:py-16 ${className}`}>
-      {/* Botanical Header */}
+    <div className={`w-full max-w-5xl mx-auto px-4 py-8 md:py-14 ${className}`}>
+      {/* Header matching reference */}
       <div className="text-center max-w-3xl mx-auto mb-10 md:mb-14">
-        <h2 className="text-3xl md:text-5xl font-extrabold tracking-tight text-emerald-950 font-sans mb-5">
+        <h2 className="text-3xl md:text-5xl font-bold tracking-tight text-[#1e3d29] font-sans mb-5">
           {title}
         </h2>
         <div className="space-y-3 text-neutral-600 text-sm md:text-base leading-relaxed max-w-2xl mx-auto font-normal">
           {subtitle.split('\n\n').map((paragraph, idx) => (
-            <p key={idx}>{paragraph}</p>
+            <p key={idx} className={idx === 0 ? "font-semibold text-neutral-700" : ""}>
+              {paragraph}
+            </p>
           ))}
         </div>
       </div>
 
-      {/* Main Interactive Stage */}
-      <div className="relative min-h-[520px] flex items-center justify-center">
-        {/* Procedural Canvas Layer */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-auto z-10">
+      {/* 3-Column Layout: Left Cards | Center Plant/Leaf Graphic | Right Cards */}
+      <div className="flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-8 min-h-[360px] my-6">
+        {/* Left Column (Empathy & Prevention) */}
+        <div
+          className="w-full lg:w-[310px] flex flex-col justify-between gap-8 md:gap-14 py-2 transition-opacity duration-500"
+          style={{ opacity: cardOpacity }}
+        >
+          {leftCards.map(item => renderCard(item))}
+        </div>
+
+        {/* Center Canvas (320x320) */}
+        <div className="relative flex items-center justify-center shrink-0 w-[320px] h-[320px]">
           <ProceduralGrowthCanvas
             data={data}
             progress={progress}
-            width={540}
-            height={520}
+            width={320}
+            height={320}
             activeLeafId={activeLeafId}
             onHoverLeaf={handleHoverLeaf}
             onClickLeaf={handleClickLeaf}
           />
         </div>
 
-        {/* Flanking Data Cards Layer (Left and Right) */}
-        <div className="relative w-full z-20 pointer-events-none">
-          <DataCardGroup
-            data={data}
-            activeLeafId={activeLeafId}
-            onHoverLeaf={handleHoverLeaf}
-            onClickLeaf={handleClickLeaf}
-            opacity={cardOpacity}
-          />
+        {/* Right Column (Innovation & Personalization) */}
+        <div
+          className="w-full lg:w-[310px] flex flex-col justify-between gap-8 md:gap-14 py-2 transition-opacity duration-500"
+          style={{ opacity: cardOpacity }}
+        >
+          {rightCards.map(item => renderCard(item))}
         </div>
       </div>
 
-      {/* Control Bar (Replay, Scrub, Leaf count test) */}
+      {/* Control Bar */}
       {showControls && (
         <AnimationControls
           isPlaying={isPlaying}

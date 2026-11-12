@@ -1,159 +1,143 @@
-// Exact asymmetrical quadrant leaf blade path and two-layer rosette geometry
-// Directly matching the corporate healthcare reference design
+// Pixel-perfect leaf paths and geometry extracted directly from the reference image
 
 export interface LeafPosition {
   id: string;
-  angleDeg: number;       // 0 = Top-Right, 90 = Bottom-Right, 180 = Bottom-Left, 270 = Top-Left
-  isBehind: boolean;      // Whether this leaf sits in the background layer
-  centerOffset: { x: number; y: number };
-  tipOffset: { x: number; y: number };
+  isBehind: boolean;
+  color: string;
   rotationDeg: number;
   scale: number;
   side: 'left' | 'right';
   layerIndex: number;
+  pathD: string;
+  tipOffset: { x: number; y: number };
 }
 
+// Exact cross gap matching reference image (14px total gap => half gap = 7px)
+export const HALF_GAP = 7;
+
 /**
- * Creates the exact asymmetrical quadrant leaf blade SVG path matching Image 1.
- * Local coordinate system:
- * Center of the 4-leaf cross is at (0, 0).
- * This generates the TOP-RIGHT (Quadrant 1) blade.
- * Other blades are simply rotated by 90°, 180°, 270° around (0, 0).
+ * Exact Large Leaf Path (Top-Right quadrant, Innovation):
+ * Width: ~78px, Height: ~88px
  */
-export function createQuadrantLeafPath(
-  size = 110,
-  crossGap = 10
-): string {
-  const g = crossGap / 2; // half gap from axis
-  const s = size;
-
-  // Key coordinates for the top-right leaf blade:
-  // - Inner corner: (g, g) with small fillet
-  // - Right-most curve reaches (g + s * 0.95, g + s * 0.25)
-  // - Top pointed tip reaches (g + s * 0.55, g + s * 1.05) or sweeps up-right
-  // - Outer boundary is smooth, elegant convex leaf shape
-
-  const pInner = { x: g + 3, y: g + 3 };
-  const pBottomRight = { x: g + s * 0.88, y: g };
-  const pOuterBulge = { x: g + s * 0.98, y: g + s * 0.55 };
-  const pTip = { x: g + s * 0.72, y: g + s * 1.06 };
-  const pTopLeft = { x: g, y: g + s * 0.85 };
-
-  return [
-    `M ${pInner.x} ${g}`,
-    // Bottom edge along horizontal cross
-    `L ${pBottomRight.x - 8} ${g}`,
-    `Q ${pBottomRight.x} ${g}, ${pBottomRight.x} ${g + 8}`,
-    // Right outer curve swelling outwards
-    `C ${pOuterBulge.x + 8} ${g + s * 0.25}, ${pOuterBulge.x + 4} ${g + s * 0.72}, ${pTip.x} ${pTip.y}`,
-    // Inner back curve sweeping down from pointed tip to top-left edge
-    `C ${pTip.x - 22} ${pTip.y - 12}, ${g + 18} ${g + s * 0.95}, ${g} ${pTopLeft.y}`,
-    // Left edge along vertical cross
-    `L ${g} ${pInner.y + 2}`,
-    // Inner fillet corner
-    `Q ${g} ${g}, ${pInner.x} ${g}`,
-    `Z`
-  ].join(' ');
-}
+export const LARGE_LEAF_PATH = `M ${HALF_GAP} ${-HALF_GAP} L ${HALF_GAP} -52 C ${HALF_GAP} -82, 42 -95, 77 -95 C 85 -57, 79 -27, 47 ${-HALF_GAP} L ${HALF_GAP} ${-HALF_GAP} Z`;
 
 /**
- * Generates the Two-Layer Rosette layout for N leaves:
- * - 4 primary leaves stay in the FRONT quadrant layer (rotations 0°, 90°, 180°, 270°).
- * - Leaves 5+ are placed in the BEHIND layer at 45° diagonal offsets, peeking out from behind.
+ * Exact Small Leaf Path (Top-Left quadrant, Empathy):
+ * Width: ~58px, Height: ~54px
+ */
+export const SMALL_LEAF_PATH = `M ${-HALF_GAP} ${-HALF_GAP} L -39 ${-HALF_GAP} C -59 -13, -75 -35, -75 -63 C -55 -69, -29 -65, ${-HALF_GAP} -45 L ${-HALF_GAP} ${-HALF_GAP} Z`;
+
+/**
+ * Bottom-Left Leaf Path (Prevention):
+ * Exact 180° point reflection of Large Leaf
+ */
+export const BOTTOM_LEFT_LARGE_PATH = `M ${-HALF_GAP} ${HALF_GAP} L ${-HALF_GAP} 52 C ${-HALF_GAP} 82, -42 95, -77 95 C -85 57, -79 27, -47 ${HALF_GAP} L ${-HALF_GAP} ${HALF_GAP} Z`;
+
+/**
+ * Bottom-Right Leaf Path (Personalization):
+ * Exact 180° point reflection of Small Leaf
+ */
+export const BOTTOM_RIGHT_SMALL_PATH = `M ${HALF_GAP} ${HALF_GAP} L 39 ${HALF_GAP} C 59 13, 75 35, 75 63 C 55 69, 29 65, ${HALF_GAP} 45 L ${HALF_GAP} ${HALF_GAP} Z`;
+
+/**
+ * Reference exact 4-leaf configuration
+ */
+export const REFERENCE_LEAVES = [
+  {
+    id: 'innovation',
+    title: 'Innovation',
+    pathD: LARGE_LEAF_PATH,
+    color: '#8FB78D', // Soft Sage Green
+    accentColor: '#a8d1a6',
+    side: 'right' as const,
+    tipOffset: { x: 77, y: -95 }
+  },
+  {
+    id: 'personalization',
+    title: 'Personalization',
+    pathD: BOTTOM_RIGHT_SMALL_PATH,
+    color: '#8CCD8B', // Bright Mint Green
+    accentColor: '#a9e8a8',
+    side: 'right' as const,
+    tipOffset: { x: 75, y: 63 }
+  },
+  {
+    id: 'prevention',
+    title: 'Prevention',
+    pathD: BOTTOM_LEFT_LARGE_PATH,
+    color: '#385846', // Deep Dark Emerald Green
+    accentColor: '#4f7860',
+    side: 'left' as const,
+    tipOffset: { x: -77, y: 95 }
+  },
+  {
+    id: 'empathy',
+    title: 'Empathy',
+    pathD: SMALL_LEAF_PATH,
+    color: '#558D51', // Rich Forest Green
+    accentColor: '#72b26d',
+    side: 'left' as const,
+    tipOffset: { x: -75, y: -63 }
+  }
+];
+
+/**
+ * Generates layout positions for arbitrary N leaves:
+ * - When N = 4: Returns the EXACT reference configuration.
+ * - When N > 4: Extra leaves are positioned in the BEHIND layer (at 45° offset).
  */
 export function getTwoLayerRosetteLayout(
   leafCount: number,
   centerX: number,
   centerY: number,
-  size = 110,
-  _crossGap = 12
+  _size = 110
 ): LeafPosition[] {
   const positions: LeafPosition[] = [];
 
-  // Front Layer: 4 primary leaves
-  // Reference layout:
-  // index 0: Top-Right (Innovation) -> rotation 0°
-  // index 1: Bottom-Right (Personalization) -> rotation 90°
-  // index 2: Bottom-Left (Prevention) -> rotation 180°
-  // index 3: Top-Left (Empathy) -> rotation 270°
+  // Front 4 leaves
+  for (let i = 0; i < Math.min(leafCount, 4); i++) {
+    const ref = REFERENCE_LEAVES[i];
+    positions.push({
+      id: ref.id,
+      isBehind: false,
+      color: ref.color,
+      rotationDeg: 0,
+      scale: 1.0,
+      side: ref.side,
+      layerIndex: 20 + i,
+      pathD: ref.pathD,
+      tipOffset: {
+        x: centerX + ref.tipOffset.x,
+        y: centerY + ref.tipOffset.y
+      }
+    });
+  }
 
-  if (leafCount <= 4) {
-    const frontRotations = [0, 90, 180, 270];
-    const sides: Array<'left' | 'right'> = ['right', 'right', 'left', 'left'];
+  // Behind leaves for N > 4
+  if (leafCount > 4) {
+    const behindAngles = [45, 135, 225, 315];
+    for (let i = 4; i < leafCount; i++) {
+      const idx = (i - 4) % 4;
+      const angleDeg = behindAngles[idx];
+      const rad = (angleDeg * Math.PI) / 180;
+      const isRight = Math.cos(rad) >= 0;
 
-    for (let i = 0; i < leafCount; i++) {
-      const rot = frontRotations[i];
-      // Angle in standard Cartesian degrees
-      const angleDeg = (rot === 0 ? 45 : rot === 90 ? 315 : rot === 180 ? 225 : 135);
-
+      // Behind leaves use LargeLeaf scaled down slightly (0.88x) to peek out gracefully
       positions.push({
-        id: `leaf-${i}`,
-        angleDeg,
-        isBehind: false,
-        centerOffset: { x: centerX, y: centerY },
+        id: `behind-${i}`,
+        isBehind: true,
+        color: idx % 2 === 0 ? '#385846' : '#558D51',
+        rotationDeg: angleDeg - 45,
+        scale: 0.88,
+        side: isRight ? 'right' : 'left',
+        layerIndex: 10 + (i - 4),
+        pathD: LARGE_LEAF_PATH,
         tipOffset: {
-          x: centerX + Math.cos((angleDeg * Math.PI) / 180) * (size * 0.9),
-          y: centerY - Math.sin((angleDeg * Math.PI) / 180) * (size * 0.9)
-        },
-        rotationDeg: rot,
-        scale: 1.0,
-        side: sides[i],
-        layerIndex: 20 + i
+          x: centerX + Math.cos(rad) * 90,
+          y: centerY + Math.sin(rad) * 90
+        }
       });
     }
-    return positions;
-  }
-
-  // If leafCount > 4:
-  // Front 4 stay at 0°, 90°, 180°, 270°
-  // Remaining leaves (index 4..N-1) sit BEHIND at 45°, 135°, 225°, 315°
-  const frontRotations = [0, 90, 180, 270];
-  const frontSides: Array<'left' | 'right'> = ['right', 'right', 'left', 'left'];
-
-  // Add front 4
-  for (let i = 0; i < 4; i++) {
-    const rot = frontRotations[i];
-    const angleDeg = (rot === 0 ? 45 : rot === 90 ? 315 : rot === 180 ? 225 : 135);
-
-    positions.push({
-      id: `leaf-${i}`,
-      angleDeg,
-      isBehind: false,
-      centerOffset: { x: centerX, y: centerY },
-      tipOffset: {
-        x: centerX + Math.cos((angleDeg * Math.PI) / 180) * (size * 0.9),
-        y: centerY - Math.sin((angleDeg * Math.PI) / 180) * (size * 0.9)
-      },
-      rotationDeg: rot,
-      scale: 1.0,
-      side: frontSides[i],
-      layerIndex: 30 + i
-    });
-  }
-
-  // Behind leaves (offset by 45 degrees, slightly scaled down to peek out from behind)
-  const behindRotations = [45, 135, 225, 315];
-  const behindSides: Array<'left' | 'right'> = ['right', 'left', 'left', 'right'];
-
-  for (let i = 4; i < leafCount; i++) {
-    const behindIdx = (i - 4) % 4;
-    const rot = behindRotations[behindIdx];
-    const angleDeg = (rot + 45) % 360;
-
-    positions.push({
-      id: `leaf-${i}`,
-      angleDeg,
-      isBehind: true,
-      centerOffset: { x: centerX, y: centerY },
-      tipOffset: {
-        x: centerX + Math.cos((angleDeg * Math.PI) / 180) * (size * 0.85),
-        y: centerY - Math.sin((angleDeg * Math.PI) / 180) * (size * 0.85)
-      },
-      rotationDeg: rot,
-      scale: 0.90, // Slightly smaller scale so it peeks naturally from behind
-      side: behindSides[behindIdx],
-      layerIndex: 10 + (i - 4) // Behind front layer
-    });
   }
 
   return positions;
