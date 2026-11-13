@@ -1,6 +1,6 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useMemo, useCallback } from 'react';
+import { createTimeline, spring } from 'animejs';
 import { LeafData } from './types';
-import { clamp, easeInOutCubic } from '../../utils/proceduralCurves';
 import {
   USER_INFO_CENTER,
   USER_TREE_BASE,
@@ -20,6 +20,7 @@ interface ProceduralGrowthCanvasProps {
   activeLeafId: string | null;
   onHoverLeaf: (id: string | null) => void;
   onClickLeaf: (leaf: LeafData) => void;
+  onTimelineProgress?: (prog: number) => void;
 }
 
 export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
@@ -31,499 +32,604 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   onHoverLeaf,
   onClickLeaf
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const count = data.length;
+  const centerX = width / 2;
+  const groundY = height * 0.88;
+  const centerGraphicY = height / 2;
 
-  // Pre-instantiate Path2D objects once for high-performance 60fps rendering
-  const paths = useMemo(() => {
+  const treeScale = 2.45;
+  const infoScale = 4.05;
+
+  // DOM node references for hardware-accelerated SVG updates
+  const sproutRef = useRef<SVGGElement | null>(null);
+  const seedlingRef = useRef<SVGGElement | null>(null);
+  const youngRef = useRef<SVGGElement | null>(null);
+  const trunkRef = useRef<SVGGElement | null>(null);
+  const treeLeafRefs = useRef<(SVGGElement | null)[]>([]);
+  const coreLeafRefs = useRef<Record<string, SVGGElement | null>>({});
+  const petalLeafRefs = useRef<(SVGGElement | null)[]>([]);
+
+  // Anime.js v4 Timeline reference & DOM updater
+  const timelineRef = useRef<ReturnType<typeof createTimeline> | null>(null);
+  const applyDOMUpdatesRef = useRef<(() => void) | null>(null);
+
+  // Precomputed branch positions on the tree for each of the 21 leaves
+  const branchPositions = useMemo(() => {
+    return USER_TREE_LEAVES.map(leaf => ({
+      x: centerX + (leaf.bounds.cx - USER_TREE_BASE.x) * treeScale,
+      y: groundY + (leaf.bounds.cy - USER_TREE_BASE.y) * treeScale,
+      cx: leaf.bounds.cx,
+      cy: leaf.bounds.cy
+    }));
+  }, [centerX, groundY, treeScale]);
+
+  // Target coordinates for the 4 core infographic leaves
+  const infoTargets = useMemo(() => {
     return {
-      sprout: USER_STAGE_SPROUT.map(p => ({ ...p, p2d: new Path2D(p.d) })),
-      seedling: USER_STAGE_SEEDLING.map(p => ({ ...p, p2d: new Path2D(p.d) })),
-      young: USER_STAGE_YOUNG.map(p => ({ ...p, p2d: new Path2D(p.d) })),
-      trunk: USER_TREE_TRUNK.map(p => ({ ...p, p2d: new Path2D(p.d) })),
-      treeLeaves: USER_TREE_LEAVES.map(p => ({ ...p, p2d: new Path2D(p.d) })),
-      infographic: {
-        tl: { ...USER_INFOGRAPHIC_LEAVES.tl, p2d: new Path2D(USER_INFOGRAPHIC_LEAVES.tl.d) },
-        tr: { ...USER_INFOGRAPHIC_LEAVES.tr, p2d: new Path2D(USER_INFOGRAPHIC_LEAVES.tr.d) },
-        bl: { ...USER_INFOGRAPHIC_LEAVES.bl, p2d: new Path2D(USER_INFOGRAPHIC_LEAVES.bl.d) },
-        br: { ...USER_INFOGRAPHIC_LEAVES.br, p2d: new Path2D(USER_INFOGRAPHIC_LEAVES.br.d) },
+      tr: {
+        x: centerX + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cx - USER_INFO_CENTER.x) * infoScale,
+        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cy - USER_INFO_CENTER.y) * infoScale,
+        id: data[0]?.id || 'innovation'
+      },
+      br: {
+        x: centerX + (USER_INFOGRAPHIC_LEAVES.br.bounds.cx - USER_INFO_CENTER.x) * infoScale,
+        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.br.bounds.cy - USER_INFO_CENTER.y) * infoScale,
+        id: data[1]?.id || 'personalization'
+      },
+      bl: {
+        x: centerX + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
+        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
+        id: data[2]?.id || 'prevention'
+      },
+      tl: {
+        x: centerX + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
+        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
+        id: data[3]?.id || 'empathy'
       }
     };
-  }, []);
+  }, [centerX, centerGraphicY, infoScale, data]);
 
+  // 4 corner petal angles for N > 4 (North, South, East, West)
+  const petalAngles = useMemo(() => [
+    Math.PI * 1.5, // North (top opening between TL and TR)
+    Math.PI * 0.5, // South (bottom opening between BL and BR)
+    0,             // East (right opening between TR and BR)
+    Math.PI        // West (left opening between TL and BL)
+  ], []);
+  const petalRadius = 88;
+
+  // Initialize and build the master Anime.js v4 timeline
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const totalDuration = 7500; // 7.5s natural & cinematic duration
 
-    // High-DPI Retina display sharpness
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.resetTransform?.();
-    ctx.scale(dpr, dpr);
+    // Animated proxy state objects
+    const stageStates = {
+      sprout: { opacity: 0, scale: 0 },
+      seedling: { opacity: 0, scale: 0 },
+      young: { opacity: 0, scale: 0 },
+      trunk: { opacity: 0, scale: 0, y: 0 }
+    };
 
-    ctx.clearRect(0, 0, width, height);
+    // 21 animated leaf states
+    const leafStates = USER_TREE_LEAVES.map((_, i) => ({
+      x: branchPositions[i].x,
+      y: branchPositions[i].y,
+      rotate: 0,
+      scale: 0,
+      opacity: 0,
+      vortexT: 0,
+      settleT: 0
+    }));
 
-    const centerX = width / 2;
-    const groundY = height * 0.88;
-    const centerGraphicY = height / 2;
+    // Precalculate swing parameters for organic falling leaf flutter
+    const leafSwingProps = USER_TREE_LEAVES.map((_, idx) => ({
+      amp1: 42 + (idx % 5) * 5,
+      amp2: -(38 + (idx % 4) * 6),
+      rot1: 36 + (idx % 3) * 4,
+      rot2: -(32 + (idx % 4) * 5),
+      startOrbitAngle: Math.atan2(branchPositions[idx].y + 120 - centerGraphicY, branchPositions[idx].x - centerX),
+      startOrbitDist: Math.hypot(branchPositions[idx].x - centerX, branchPositions[idx].y + 120 - centerGraphicY)
+    }));
 
-    const treeScale = 2.45;
-    const infoScale = 4.05;
+    // Mapping of 4 tree leaves to the core infographic quadrants
+    const primaryIndices = { tr: 1, br: 3, bl: 0, tl: 5 };
 
-    // --- REFINED TIMELINE MILESTONES ---
-    // 0.00 - 0.46: Botanical Growth through user's SVG stages (Sprout -> Seedling -> Young -> Mature Tree, NO soil)
-    // 0.46 - 0.68: Detachment & Realistic Falling Leaf Side-to-Side Swing (swaying left and right)
-    // 0.66 - 0.84: All leaves gather into a Clockwise Swirling Vortex
-    // 0.84 - 1.00: Settle into Infographic Clover / Flower (extra leaves in corner petal openings, NOT hidden!)
+    const applyDOMUpdates = () => {
+      // 1. Sprout
+      if (sproutRef.current) {
+        const s = stageStates.sprout;
+        sproutRef.current.setAttribute('opacity', String(s.opacity));
+        sproutRef.current.setAttribute(
+          'transform',
+          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-40.75 -277.6)`
+        );
+        sproutRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
+      }
 
-    const t = clamp(progress, 0, 1);
+      // 2. Seedling
+      if (seedlingRef.current) {
+        const s = stageStates.seedling;
+        seedlingRef.current.setAttribute('opacity', String(s.opacity));
+        seedlingRef.current.setAttribute(
+          'transform',
+          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-71.7 -277.6)`
+        );
+        seedlingRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
+      }
 
-    // ==========================================
-    // 1. BOTANICAL GROWTH STAGES (0.00 to 0.46, NO SOIL)
-    // ==========================================
-    if (t < 0.62) {
-      const dropT = clamp((t - 0.46) / 0.12, 0, 1);
-      const dropY = easeInOutCubic(dropT) * 160;
-      const trunkOpacity = 1 - easeInOutCubic(dropT);
+      // 3. Young Plant
+      if (youngRef.current) {
+        const s = stageStates.young;
+        youngRef.current.setAttribute('opacity', String(s.opacity));
+        youngRef.current.setAttribute(
+          'transform',
+          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-108.95 -277.6)`
+        );
+        youngRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
+      }
 
-      const drawStage = (
-        items: Array<{ p2d: Path2D; fill: string; stroke: string; strokeWidth: string }>,
-        baseX: number,
-        baseY: number,
-        stageScale: number,
-        opacity: number,
-        yShift = 0
-      ) => {
-        if (opacity <= 0.01) return;
-        ctx.save();
-        ctx.globalAlpha = opacity;
-        ctx.translate(centerX, groundY + yShift);
-        ctx.scale(stageScale, stageScale);
-        ctx.translate(-baseX, -baseY);
+      // 4. Tree Trunk
+      if (trunkRef.current) {
+        const s = stageStates.trunk;
+        trunkRef.current.setAttribute('opacity', String(s.opacity));
+        trunkRef.current.setAttribute(
+          'transform',
+          `translate(${centerX} ${groundY + s.y}) scale(${treeScale * s.scale}) translate(-${USER_TREE_BASE.x} -${USER_TREE_BASE.y})`
+        );
+        trunkRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
+      }
 
-        items.forEach(p => {
-          if (p.stroke && p.stroke !== 'none') {
-            ctx.strokeStyle = p.stroke;
-            ctx.lineWidth = parseFloat(p.strokeWidth || '1') || 1;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.stroke(p.p2d);
+      // 5. 21 Tree Leaves
+      USER_TREE_LEAVES.forEach((_, idx) => {
+        const el = treeLeafRefs.current[idx];
+        if (!el) return;
+
+        const s = leafStates[idx];
+        const props = leafSwingProps[idx];
+
+        let curX = s.x;
+        let curY = s.y;
+        let curRot = s.rotate;
+        let curScale = s.scale;
+        let curOpacity = s.opacity;
+
+        // If in vortex swirl phase
+        if (s.vortexT > 0 && s.settleT < 1) {
+          const vT = s.vortexT;
+          const isPrimary = idx === primaryIndices.tr || idx === primaryIndices.br || idx === primaryIndices.bl || idx === primaryIndices.tl;
+
+          let petalIdx = -1;
+          if (!isPrimary && count > 4) {
+            const cand = idx - 8;
+            if (cand >= 0 && cand < (count - 4)) petalIdx = cand;
           }
-          if (p.fill && p.fill !== 'none') {
-            ctx.fillStyle = p.fill;
-            ctx.fill(p.p2d);
-          }
-        });
-        ctx.restore();
-      };
 
-      // Stage 1: Sprout (path33 stem + path35 leaf)
-      if (t < 0.16) {
-        const sproutGrow = easeInOutCubic(clamp(t / 0.10, 0, 1));
-        const sproutFade = 1 - clamp((t - 0.10) / 0.06, 0, 1);
-        drawStage(paths.sprout, 40.75, 277.6, treeScale * sproutGrow, sproutFade);
-      }
+          const targetDockRadius = isPrimary ? 38 : (petalIdx >= 0 ? petalRadius : 22);
+          const currentRadius = props.startOrbitDist * (1 - vT) + targetDockRadius * vT;
 
-      // Stage 2: Seedling (path31 stem + path3-5 leaf + path32 leaf)
-      if (t >= 0.08 && t < 0.26) {
-        const seedlingGrow = easeInOutCubic(clamp((t - 0.08) / 0.10, 0, 1));
-        const seedlingFade = t < 0.18 ? 1 : 1 - clamp((t - 0.18) / 0.08, 0, 1);
-        drawStage(paths.seedling, 71.7, 277.6, treeScale * (0.8 + 0.2 * seedlingGrow), seedlingFade);
-      }
+          // Strictly clockwise rotation: positive delta angle
+          const currentAngle = props.startOrbitAngle + vT * (2.5 * Math.PI * 2);
 
-      // Stage 3: Young Plant (path36 stem + path37-42 leaves)
-      if (t >= 0.18 && t < 0.36) {
-        const youngGrow = easeInOutCubic(clamp((t - 0.18) / 0.10, 0, 1));
-        const youngFade = t < 0.28 ? 1 : 1 - clamp((t - 0.28) / 0.08, 0, 1);
-        drawStage(paths.young, 108.95, 277.6, treeScale * (0.85 + 0.15 * youngGrow), youngFade);
-      }
+          const vortexX = centerX + Math.cos(currentAngle) * currentRadius;
+          const vortexY = centerGraphicY + Math.sin(currentAngle) * currentRadius;
+          const vortexRot = (currentAngle + Math.PI * 0.5) * (180 / Math.PI);
 
-      // Stage 4: Mature Tree Trunk & Limbs (path43-46)
-      if (t >= 0.28) {
-        const matureGrow = easeInOutCubic(clamp((t - 0.28) / 0.10, 0, 1));
-        drawStage(paths.trunk, USER_TREE_BASE.x, USER_TREE_BASE.y, treeScale * (0.9 + 0.1 * matureGrow), trunkOpacity, dropY);
-      }
-    }
+          curX = curX * (1 - vT) + vortexX * vT;
+          curY = curY * (1 - vT) + vortexY * vT;
+          curRot = curRot * (1 - vT) + vortexRot * vT;
 
-    // ==========================================
-    // 2. TREE LEAVES: MATURITY BEFORE DETACHMENT (0.30 to 0.46)
-    // ==========================================
-    if (t >= 0.30 && t < 0.46) {
-      const treeLeafAppear = easeInOutCubic(clamp((t - 0.30) / 0.10, 0, 1));
+          // Docking phase
+          if (s.settleT > 0) {
+            const setT = s.settleT;
+            if (isPrimary) {
+              let tQuad = infoTargets.tr;
+              if (idx === primaryIndices.br) tQuad = infoTargets.br;
+              else if (idx === primaryIndices.bl) tQuad = infoTargets.bl;
+              else if (idx === primaryIndices.tl) tQuad = infoTargets.tl;
 
-      ctx.save();
-      ctx.translate(centerX, groundY);
-      ctx.scale(treeScale * treeLeafAppear, treeScale * treeLeafAppear);
-      ctx.translate(-USER_TREE_BASE.x, -USER_TREE_BASE.y);
+              curX = curX * (1 - setT) + tQuad.x * setT;
+              curY = curY * (1 - setT) + tQuad.y * setT;
+              curScale = curScale * (1 - setT) + infoScale * setT;
+              curRot = curRot * (1 - setT); // upright
+            } else if (petalIdx >= 0) {
+              const pAngle = petalAngles[petalIdx % 4];
+              const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
+              const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
 
-      paths.treeLeaves.forEach((leaf, idx) => {
-        const flutter = Math.sin(t * 24 + idx * 0.8) * 0.04;
-        const cx = leaf.bounds.cx;
-        const cy = leaf.bounds.cy;
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(flutter);
-        ctx.translate(-cx, -cy);
-
-        ctx.fillStyle = leaf.fill;
-        ctx.fill(leaf.p2d);
-        ctx.restore();
-      });
-
-      ctx.restore();
-    }
-
-    // ==========================================
-    // 3. DETACHMENT: FALLING LEAF SIDE-TO-SIDE SWING (0.46 to 0.68)
-    //    & CLOCKWISE SWIRLING VORTEX (0.66 to 0.84)
-    //    & FLOWER / CLOVER SETTLE (0.84 to 1.00)
-    // ==========================================
-    if (t >= 0.46) {
-      const fallT = clamp((t - 0.46) / 0.22, 0, 1);
-      const swirlT = clamp((t - 0.66) / 0.18, 0, 1);
-      const settleT = clamp((t - 0.84) / 0.16, 0, 1);
-
-      // Branch world coordinates for all 21 leaves
-      const branchPositions = USER_TREE_LEAVES.map(leaf => {
-        const dx = (leaf.bounds.cx - USER_TREE_BASE.x) * treeScale;
-        const dy = (leaf.bounds.cy - USER_TREE_BASE.y) * treeScale;
-        return {
-          x: centerX + dx,
-          y: groundY + dy,
-          color: leaf.fill
-        };
-      });
-
-      // Target dock coordinates for the 4 core infographic leaves
-      const infoTargets: Record<'tr' | 'br' | 'bl' | 'tl', { x: number; y: number }> = {
-        tr: {
-          x: centerX + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cy - USER_INFO_CENTER.y) * infoScale
-        },
-        br: {
-          x: centerX + (USER_INFOGRAPHIC_LEAVES.br.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.br.bounds.cy - USER_INFO_CENTER.y) * infoScale
-        },
-        bl: {
-          x: centerX + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cy - USER_INFO_CENTER.y) * infoScale
-        },
-        tl: {
-          x: centerX + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cy - USER_INFO_CENTER.y) * infoScale
-        }
-      };
-
-      const primaryIndices: Record<'tr' | 'br' | 'bl' | 'tl', number> = {
-        tr: 1,  // path52
-        br: 3,  // path54
-        bl: 0,  // path51
-        tl: 5   // path56
-      };
-
-      // Corner flower petal angles for N > 4 (in the openings like flower petals: North, South, East, West)
-      const petalAngles = [
-        Math.PI * 1.5, // North (top opening between TL and TR)
-        Math.PI * 0.5, // South (bottom opening between BL and BR)
-        0,             // East (right opening between TR and BR)
-        Math.PI        // West (left opening between TL and BL)
-      ];
-      const petalRadius = 88;
-
-      // Render all 21 leaves through the dynamic phases
-      USER_TREE_LEAVES.forEach((leaf, idx) => {
-        const branch = branchPositions[idx];
-        const isPrimaryTr = idx === primaryIndices.tr;
-        const isPrimaryBr = idx === primaryIndices.br;
-        const isPrimaryBl = idx === primaryIndices.bl;
-        const isPrimaryTl = idx === primaryIndices.tl;
-        const isPrimary = isPrimaryTr || isPrimaryBr || isPrimaryBl || isPrimaryTl;
-
-        let primaryQuad: 'tr' | 'br' | 'bl' | 'tl' | null = null;
-        if (isPrimaryTr) primaryQuad = 'tr';
-        else if (isPrimaryBr) primaryQuad = 'br';
-        else if (isPrimaryBl) primaryQuad = 'bl';
-        else if (isPrimaryTl) primaryQuad = 'tl';
-
-        // Check if this leaf serves as a flower petal for N > 4
-        let petalIndex = -1;
-        if (!isPrimary && count > 4) {
-          const candidate = idx - 8;
-          if (candidate >= 0 && candidate < (count - 4)) {
-            petalIndex = candidate;
-          }
-        }
-
-        // ----------------------------------------------------
-        // A. TRUE FALLING LEAF MOTION (SWINGING LEFT AND RIGHT)
-        // ----------------------------------------------------
-        // Aerodynamic flutter: leaf drifts downwards while oscillating widely side-to-side
-        // Banking angle tilts into the glide direction
-        const fallEase = easeInOutCubic(fallT);
-        const swingFreq = 2.4 + (idx % 3) * 0.5; // oscillation rate
-        const swingAmp = 42 + (idx % 5) * 6;     // wide side-to-side swing (42px to 66px!)
-        const swingPhase = (idx * 1.1);
-
-        const currentSwing = Math.sin(fallT * Math.PI * swingFreq + swingPhase);
-        const currentSwingVel = Math.cos(fallT * Math.PI * swingFreq + swingPhase);
-
-        // Falling down smoothly
-        const fallY = branch.y + fallEase * 115 + fallEase * fallEase * 50;
-        // Swaying side to side (left - right)
-        const fallX = branch.x + currentSwing * swingAmp * (0.8 + fallEase * 0.5);
-        // Tilting into the direction of glide (when moving right, banks right; when moving left, banks left)
-        const fallRot = currentSwingVel * 0.65;
-
-        // ----------------------------------------------------
-        // B. CLOCKWISE SWIRLING VORTEX MOTION
-        // ----------------------------------------------------
-        // Wind gusts in, curling all falling leaves into a unified clockwise circular vortex
-        const swirlEase = easeInOutCubic(swirlT);
-        const vortexStartAngle = Math.atan2(fallY - centerGraphicY, fallX - centerX);
-        const initialOrbitDist = Math.hypot(fallX - centerX, fallY - centerGraphicY);
-
-        // Orbit radius contracts smoothly toward dock position
-        const dockRadius = isPrimary ? 38 : (petalIndex >= 0 ? petalRadius : 22);
-        const currentRadius = initialOrbitDist * (1 - swirlEase) + dockRadius * swirlEase;
-
-        // STRICTLY CLOCKWISE (positive delta angle)
-        const totalClockwiseRevs = 2.5;
-        const currentAngle = vortexStartAngle + swirlEase * (totalClockwiseRevs * Math.PI * 2);
-
-        const vortexX = centerX + Math.cos(currentAngle) * currentRadius;
-        const vortexY = centerGraphicY + Math.sin(currentAngle) * currentRadius;
-        const vortexRot = currentAngle + Math.PI * 0.5; // tangential orientation along wind stream
-
-        // Blend from falling sway into clockwise swirl
-        const motionX = fallX * (1 - swirlEase) + vortexX * swirlEase;
-        const motionY = fallY * (1 - swirlEase) + vortexY * swirlEase;
-        const motionRot = fallRot * (1 - swirlEase) + vortexRot * swirlEase;
-
-        // ----------------------------------------------------
-        // C. FLOWER / CLOVER DOCKING
-        // ----------------------------------------------------
-        const settleEase = easeInOutCubic(settleT);
-
-        let finalX = motionX;
-        let finalY = motionY;
-        let finalScale = treeScale;
-        let finalRot = motionRot;
-        let finalOpacity = 1;
-
-        if (isPrimary && primaryQuad) {
-          const target = infoTargets[primaryQuad];
-          finalX = motionX * (1 - settleEase) + target.x * settleEase;
-          finalY = motionY * (1 - settleEase) + target.y * settleEase;
-          finalScale = treeScale * (1 - settleEase) + infoScale * settleEase;
-          finalRot = motionRot * (1 - settleEase);
-          finalOpacity = 1;
-        } else if (petalIndex >= 0) {
-          const pAngle = petalAngles[petalIndex % 4];
-          const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
-          const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
-          finalX = motionX * (1 - settleEase) + pTargetX * settleEase;
-          finalY = motionY * (1 - settleEase) + pTargetY * settleEase;
-          finalScale = treeScale * (1 - settleEase) + (infoScale * 0.92) * settleEase;
-          finalRot = motionRot * (1 - settleEase) + (pAngle + Math.PI * 0.25) * settleEase;
-          finalOpacity = 1;
-        } else {
-          // Excess leaves dissolve into subtle green air sparkle
-          const dissolveT = clamp((t - 0.78) / 0.12, 0, 1);
-          finalOpacity = 1 - easeInOutCubic(dissolveT);
-          finalScale = treeScale * (1 - dissolveT * 0.5);
-        }
-
-        // Draw leaf during fall / swirl / transition
-        if (finalOpacity > 0.01 && settleT < 0.95) {
-          ctx.save();
-          ctx.globalAlpha = finalOpacity;
-          ctx.translate(finalX, finalY);
-          ctx.rotate(finalRot);
-          ctx.scale(finalScale, finalScale);
-          ctx.translate(-leaf.bounds.cx, -leaf.bounds.cy);
-
-          ctx.fillStyle = leaf.fill;
-          ctx.fill(paths.treeLeaves[idx].p2d);
-          ctx.restore();
-        }
-      });
-
-      // ==========================================
-      // 4. SETTLED INFOGRAPHIC & FLOWER PETALS (t >= 0.84)
-      // ==========================================
-      if (settleT > 0.05) {
-        const infoAlpha = easeInOutCubic(settleT);
-
-        ctx.save();
-        ctx.globalAlpha = infoAlpha;
-
-        // Draw Extra Flower Petals in corner openings for N > 4 (FULLY VISIBLE, NOT HIDDEN!)
-        if (count > 4) {
-          for (let i = 4; i < count; i++) {
-            const pIdx = (i - 4) % 4;
-            const pAngle = petalAngles[pIdx];
-            const leafData = data[i];
-            const isPetalActive = activeLeafId === leafData?.id;
-            const isDimmed = activeLeafId !== null && !isPetalActive;
-
-            const pScale = infoScale * 0.94 * (isPetalActive ? 1.08 : isDimmed ? 0.92 : 1);
-            const pAlpha = isDimmed ? 0.35 : 1.0;
-
-            ctx.save();
-            ctx.globalAlpha = infoAlpha * pAlpha;
-            ctx.translate(centerX, centerGraphicY);
-            ctx.rotate(pAngle + Math.PI * 0.25);
-            ctx.scale(pScale, pScale);
-            ctx.translate(-USER_INFO_CENTER.x, -USER_INFO_CENTER.y);
-
-            if (isPetalActive) {
-              ctx.shadowColor = 'rgba(20, 50, 25, 0.45)';
-              ctx.shadowBlur = 18;
-              ctx.shadowOffsetY = 4;
+              curX = curX * (1 - setT) + pTargetX * setT;
+              curY = curY * (1 - setT) + pTargetY * setT;
+              curScale = curScale * (1 - setT) + (infoScale * 0.94) * setT;
+              curRot = curRot * (1 - setT) + ((pAngle + Math.PI * 0.25) * (180 / Math.PI)) * setT;
+            } else {
+              // Non-docked tree leaves dissolve
+              curOpacity = curOpacity * (1 - setT);
+              curScale = curScale * (1 - setT * 0.6);
             }
-
-            // Petals use the user's authentic large leaf vector
-            ctx.fillStyle = leafData?.color || (pIdx % 2 === 0 ? '#385846' : '#558D51');
-            ctx.fill(paths.infographic.tr.p2d);
-            ctx.restore();
           }
         }
 
-        // Draw the 4 Core Infographic Leaves
-        const primaryQuadrants: Array<{
-          quad: 'tr' | 'br' | 'bl' | 'tl';
-          dataIndex: number;
-          pathDef: typeof paths.infographic.tr;
-        }> = [
-          { quad: 'tr', dataIndex: 0, pathDef: paths.infographic.tr },
-          { quad: 'br', dataIndex: 1, pathDef: paths.infographic.br },
-          { quad: 'bl', dataIndex: 2, pathDef: paths.infographic.bl },
-          { quad: 'tl', dataIndex: 3, pathDef: paths.infographic.tl },
-        ];
+        el.setAttribute('transform', `translate(${curX} ${curY}) rotate(${curRot}) scale(${curScale})`);
+        el.setAttribute('opacity', String(curOpacity));
+        el.style.display = curOpacity <= 0.005 ? 'none' : '';
+      });
 
-        primaryQuadrants.forEach(({ dataIndex, pathDef }) => {
-          const leafData = data[dataIndex];
-          if (!leafData) return;
-
-          const isActive = activeLeafId === leafData.id;
-          const isAnyActive = activeLeafId !== null;
-          const isDimmed = isAnyActive && !isActive;
-
-          const activeScaleFactor = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
-          const leafAlpha = isDimmed ? 0.35 : 1.0;
-
-          const leafCx = pathDef.bounds.cx;
-          const leafCy = pathDef.bounds.cy;
-
-          ctx.save();
-          ctx.globalAlpha = infoAlpha * leafAlpha;
-
-          if (isActive) {
-            ctx.shadowColor = 'rgba(25, 55, 30, 0.38)';
-            ctx.shadowBlur = 18;
-            ctx.shadowOffsetY = 5;
-          }
-
-          ctx.translate(centerX, centerGraphicY);
-          ctx.scale(infoScale, infoScale);
-
-          if (isActive) {
-            const relX = leafCx - USER_INFO_CENTER.x;
-            const relY = leafCy - USER_INFO_CENTER.y;
-            ctx.translate(relX, relY);
-            ctx.scale(activeScaleFactor, activeScaleFactor);
-            ctx.translate(-relX, -relY);
-          }
-
-          ctx.translate(-USER_INFO_CENTER.x, -USER_INFO_CENTER.y);
-          ctx.fillStyle = leafData.color || pathDef.fill;
-          ctx.fill(pathDef.p2d);
-
-          ctx.restore();
-        });
-
-        ctx.restore();
+      // 6. Infographic Settled Overlays (for hover/click crispness at t >= 6.8s)
+      const isSettled = leafStates[0].settleT >= 0.85;
+      const coreGroup = document.getElementById('core-infographic-overlay');
+      if (coreGroup) {
+        coreGroup.style.opacity = isSettled ? '1' : '0';
+        coreGroup.style.pointerEvents = isSettled ? 'auto' : 'none';
       }
-    }
-  }, [data, progress, width, height, activeLeafId, count, paths]);
+    };
 
-  // Interactive Hit Testing for Hover & Click (t >= 0.82)
-  const getLeafAtCoords = (mouseX: number, mouseY: number): LeafData | null => {
-    if (progress < 0.82) return null;
-    const centerX = width / 2;
-    const centerGraphicY = height / 2;
-
-    const dx = mouseX - centerX;
-    const dy = mouseY - centerGraphicY;
-    const dist = Math.hypot(dx, dy);
-
-    // Front 4 leaves radius ~ 110px
-    if (dist < 115 && dist > 8) {
-      if (dx >= 0 && dy < 0) return data[0] || null; // TR: Innovation
-      if (dx >= 0 && dy >= 0) return data[1] || null; // BR: Personalization
-      if (dx < 0 && dy >= 0) return data[2] || null; // BL: Prevention
-      if (dx < 0 && dy < 0) return data[3] || null; // TL: Empathy
-    }
-
-    // Flower petals for N > 4 in corner/cardinal openings
-    if (count > 4 && dist >= 70 && dist <= 145) {
-      const angle = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2);
-      const petalAngles = [Math.PI * 1.5, Math.PI * 0.5, 0, Math.PI]; // North, South, East, West
-      for (let i = 4; i < count; i++) {
-        const targetAngle = petalAngles[(i - 4) % 4];
-        let diff = Math.abs(angle - targetAngle);
-        if (diff > Math.PI) diff = Math.PI * 2 - diff;
-        if (diff < 0.42) {
-          return data[i] || null;
-        }
+    // Instantiate Anime.js v4 timeline
+    const tl = createTimeline({
+      duration: totalDuration,
+      autoplay: false,
+      onUpdate: () => {
+        applyDOMUpdates();
       }
-    }
+    });
 
-    return null;
-  };
+    // ========================================================
+    // PHASE 1: BOTANICAL GROWTH (0ms - 2400ms, NO SOIL)
+    // ========================================================
 
-  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.82) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // Stage 1: Sprout emerges
+    tl.add(stageStates.sprout, {
+      opacity: [0, 1],
+      scale: [0.1, 1],
+      duration: 500,
+      ease: 'outBack'
+    }, 0);
+    tl.add(stageStates.sprout, {
+      opacity: 0,
+      duration: 350,
+      ease: 'inQuad'
+    }, 550);
 
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+    // Stage 2: Seedling grows
+    tl.add(stageStates.seedling, {
+      opacity: [0, 1],
+      scale: [0.6, 1],
+      duration: 500,
+      ease: 'outQuad'
+    }, 500);
+    tl.add(stageStates.seedling, {
+      opacity: 0,
+      duration: 350,
+      ease: 'inQuad'
+    }, 1100);
 
-    const hovered = getLeafAtCoords(mouseX, mouseY);
-    onHoverLeaf(hovered ? hovered.id : null);
-  };
+    // Stage 3: Young plant branches
+    tl.add(stageStates.young, {
+      opacity: [0, 1],
+      scale: [0.7, 1],
+      duration: 550,
+      ease: 'outQuad'
+    }, 1050);
+    tl.add(stageStates.young, {
+      opacity: 0,
+      duration: 350,
+      ease: 'inQuad'
+    }, 1650);
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.82) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    // Stage 4: Mature tree trunk strokes up
+    tl.add(stageStates.trunk, {
+      opacity: [0, 1],
+      scale: [0.8, 1],
+      duration: 650,
+      ease: 'outQuad'
+    }, 1550);
 
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+    // 21 Mature tree leaves blossom with spring stagger
+    USER_TREE_LEAVES.forEach((_, idx) => {
+      tl.add(leafStates[idx], {
+        opacity: [0, 1],
+        scale: [0, treeScale],
+        duration: 650,
+        ease: spring({ mass: 0.8, stiffness: 130, damping: 11 })
+      }, 1700 + (idx % 6) * 40);
+    });
 
-    const clicked = getLeafAtCoords(mouseX, mouseY);
-    if (clicked) {
-      onClickLeaf(clicked);
-    }
-  };
+    // ========================================================
+    // PHASE 2: TREE STANDING & FLUTTER (2400ms - 3000ms)
+    // ========================================================
+    USER_TREE_LEAVES.forEach((_, idx) => {
+      tl.add(leafStates[idx], {
+        rotate: idx % 2 === 0 ? 5 : -5,
+        duration: 550,
+        ease: 'inOutSine'
+      }, 2400);
+    });
+
+    // ========================================================
+    // PHASE 3: DETACHMENT & FALLING LEAF SWAY (3000ms - 4800ms)
+    // ========================================================
+
+    // Trunk drops and dissolves away
+    tl.add(stageStates.trunk, {
+      y: 140,
+      opacity: 0,
+      duration: 900,
+      ease: 'inQuad'
+    }, 3000);
+
+    // 21 Leaves flutter and sway left-right like real falling leaves
+    USER_TREE_LEAVES.forEach((_, idx) => {
+      const p = leafSwingProps[idx];
+      const startT = 3000 + (idx % 7) * 45;
+
+      // Swing 1: sways right
+      tl.add(leafStates[idx], {
+        x: branchPositions[idx].x + p.amp1,
+        y: branchPositions[idx].y + 45,
+        rotate: p.rot1,
+        duration: 600,
+        ease: 'inOutSine'
+      }, startT);
+
+      // Swing 2: sways left
+      tl.add(leafStates[idx], {
+        x: branchPositions[idx].x + p.amp2,
+        y: branchPositions[idx].y + 95,
+        rotate: p.rot2,
+        duration: 650,
+        ease: 'inOutSine'
+      }, startT + 580);
+
+      // Swing 3: sways center-right
+      tl.add(leafStates[idx], {
+        x: branchPositions[idx].x + (p.amp1 * 0.4),
+        y: branchPositions[idx].y + 140,
+        rotate: p.rot1 * 0.4,
+        duration: 550,
+        ease: 'inOutSine'
+      }, startT + 1200);
+    });
+
+    // ========================================================
+    // PHASE 4: CLOCKWISE CIRCULAR SWIRLING VORTEX (4800ms - 6400ms)
+    // ========================================================
+    USER_TREE_LEAVES.forEach((_, idx) => {
+      tl.add(leafStates[idx], {
+        vortexT: 1,
+        duration: 1600,
+        ease: 'inOutCubic'
+      }, 4800);
+    });
+
+    // ========================================================
+    // PHASE 5: FLOWER / INFOGRAPHIC DOCKING (6400ms - 7500ms)
+    // ========================================================
+    USER_TREE_LEAVES.forEach((_, idx) => {
+      tl.add(leafStates[idx], {
+        settleT: 1,
+        duration: 1100,
+        ease: 'outBack'
+      }, 6400);
+    });
+
+    timelineRef.current = tl;
+    applyDOMUpdatesRef.current = applyDOMUpdates;
+
+    // Apply initial state
+    applyDOMUpdates();
+
+    return () => {
+      tl.pause();
+    };
+  }, [branchPositions, centerX, groundY, centerGraphicY, infoTargets, petalAngles, count, treeScale, infoScale]);
+
+  // Synchronize scrubber / progress with Anime.js timeline
+  useEffect(() => {
+    const tl = timelineRef.current;
+    if (!tl) return;
+    const seekTime = Math.min(Math.max(progress * tl.duration, 0), tl.duration);
+    tl.seek(seekTime);
+    applyDOMUpdatesRef.current?.();
+  }, [progress]);
+
+  // Primary quadrants configuration for the settled SVG overlay
+  const primaryQuadrants = useMemo(() => [
+    { quad: 'tr', dataIndex: 0, pathDef: USER_INFOGRAPHIC_LEAVES.tr },
+    { quad: 'br', dataIndex: 1, pathDef: USER_INFOGRAPHIC_LEAVES.br },
+    { quad: 'bl', dataIndex: 2, pathDef: USER_INFOGRAPHIC_LEAVES.bl },
+    { quad: 'tl', dataIndex: 3, pathDef: USER_INFOGRAPHIC_LEAVES.tl },
+  ], []);
+
+  const handleLeafMouseEnter = useCallback((id: string) => {
+    if (progress >= 0.85) onHoverLeaf(id);
+  }, [progress, onHoverLeaf]);
+
+  const handleLeafMouseLeave = useCallback(() => {
+    if (progress >= 0.85) onHoverLeaf(null);
+  }, [progress, onHoverLeaf]);
+
+  const handleLeafClick = useCallback((leaf: LeafData) => {
+    if (progress >= 0.85) onClickLeaf(leaf);
+  }, [progress, onClickLeaf]);
 
   return (
-    <canvas
-      ref={canvasRef}
+    <div
+      className="relative flex items-center justify-center select-none"
       style={{ width: `${width}px`, height: `${height}px` }}
-      onMouseMove={handleCanvasMouseMove}
-      onMouseLeave={() => onHoverLeaf(null)}
-      onClick={handleCanvasClick}
-      className={`mx-auto transition-transform duration-300 ${
-        progress >= 0.82 ? 'cursor-pointer' : 'cursor-default'
-      }`}
-    />
+    >
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-full overflow-visible"
+      >
+        <defs>
+          <filter id="leaf-glow" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.35" floodColor="#1e3a1e" />
+          </filter>
+        </defs>
+
+        {/* 1. BOTANICAL GROWTH STAGES (NO SOIL) */}
+        <g id="botanical-growth-group">
+          {/* Sprout */}
+          <g ref={sproutRef} id="stage-sprout" style={{ opacity: 0 }}>
+            <path
+              d={USER_STAGE_SPROUT[0].d}
+              stroke="#76a759"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path d={USER_STAGE_SPROUT[1].d} fill="#488543" />
+          </g>
+
+          {/* Seedling */}
+          <g ref={seedlingRef} id="stage-seedling" style={{ opacity: 0 }}>
+            <path
+              d={USER_STAGE_SEEDLING[0].d}
+              stroke="#76a759"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path d={USER_STAGE_SEEDLING[1].d} fill="#488543" />
+            <path d={USER_STAGE_SEEDLING[2].d} fill="#488543" />
+          </g>
+
+          {/* Young Plant */}
+          <g ref={youngRef} id="stage-young" style={{ opacity: 0 }}>
+            <path
+              d={USER_STAGE_YOUNG[0].d}
+              stroke="#76a759"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              fill="none"
+            />
+            {USER_STAGE_YOUNG.slice(1).map(p => (
+              <path key={p.id} d={p.d} fill={p.fill} />
+            ))}
+          </g>
+
+          {/* Mature Tree Trunk & Limbs */}
+          <g ref={trunkRef} id="stage-tree-trunk" style={{ opacity: 0 }}>
+            {USER_TREE_TRUNK.map(p => (
+              <path
+                key={p.id}
+                d={p.d}
+                stroke="#8c5529"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            ))}
+          </g>
+        </g>
+
+        {/* 2. 21 MATURE TREE LEAVES (ANIMATED BY ANIME.JS V4) */}
+        <g id="animated-tree-leaves-group">
+          {USER_TREE_LEAVES.map((leaf, idx) => (
+            <g
+              key={leaf.id}
+              ref={el => treeLeafRefs.current[idx] = el}
+              id={`tree-leaf-${idx}`}
+              style={{ opacity: 0 }}
+            >
+              <g transform={`translate(${-leaf.bounds.cx} ${-leaf.bounds.cy})`}>
+                <path d={leaf.d} fill={leaf.fill} />
+              </g>
+            </g>
+          ))}
+        </g>
+
+        {/* 3. SETTLED INFOGRAPHIC & FLOWER PETALS OVERLAY (FOR CRISP HOVER/CLICK) */}
+        <g
+          id="core-infographic-overlay"
+          style={{ opacity: 0, transition: 'opacity 0.3s ease' }}
+        >
+          {/* Flower Petals in corner openings for N > 4 (FULLY VISIBLE, NOT HIDDEN!) */}
+          {count > 4 &&
+            data.slice(4).map((leaf, i) => {
+              const pIdx = i % 4;
+              const pAngle = petalAngles[pIdx];
+              const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
+              const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
+
+              const isActive = activeLeafId === leaf.id;
+              const isAnyActive = activeLeafId !== null;
+              const isDimmed = isAnyActive && !isActive;
+
+              const pScale = infoScale * 0.94 * (isActive ? 1.08 : isDimmed ? 0.92 : 1.0);
+              const pAlpha = isDimmed ? 0.35 : 1.0;
+
+              return (
+                <g
+                  key={leaf.id}
+                  ref={el => petalLeafRefs.current[i] = el}
+                  id={`petal-${leaf.id}`}
+                  className="cursor-pointer transition-all duration-300 ease-out"
+                  style={{
+                    opacity: pAlpha,
+                    filter: isActive ? 'url(#leaf-glow)' : 'none'
+                  }}
+                  onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
+                  onMouseLeave={handleLeafMouseLeave}
+                  onClick={() => handleLeafClick(leaf)}
+                  transform={`
+                    translate(${pTargetX} ${pTargetY})
+                    rotate(${(pAngle + Math.PI * 0.25) * (180 / Math.PI)})
+                    scale(${pScale})
+                    translate(${-USER_INFO_CENTER.x} ${-USER_INFO_CENTER.y})
+                  `}
+                >
+                  <path
+                    d={USER_INFOGRAPHIC_LEAVES.tr.d}
+                    fill={leaf.color || '#385846'}
+                  />
+                </g>
+              );
+            })}
+
+          {/* 4 Core Infographic Leaves */}
+          {primaryQuadrants.map(({ dataIndex, pathDef }) => {
+            const leaf = data[dataIndex];
+            if (!leaf) return null;
+
+            const isActive = activeLeafId === leaf.id;
+            const isAnyActive = activeLeafId !== null;
+            const isDimmed = isAnyActive && !isActive;
+
+            const activeScale = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
+            const leafAlpha = isDimmed ? 0.35 : 1.0;
+
+            const relX = pathDef.bounds.cx - USER_INFO_CENTER.x;
+            const relY = pathDef.bounds.cy - USER_INFO_CENTER.y;
+
+            return (
+              <g
+                key={leaf.id}
+                ref={el => coreLeafRefs.current[leaf.id] = el}
+                id={`core-leaf-${leaf.id}`}
+                className="cursor-pointer transition-all duration-300 ease-out"
+                style={{
+                  opacity: leafAlpha,
+                  filter: isActive ? 'url(#leaf-glow)' : 'none'
+                }}
+                onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
+                onMouseLeave={handleLeafMouseLeave}
+                onClick={() => handleLeafClick(leaf)}
+                transform={`
+                  translate(${centerX} ${centerGraphicY})
+                  scale(${infoScale})
+                  ${isActive ? `translate(${relX} ${relY}) scale(${activeScale}) translate(${-relX} ${-relY})` : ''}
+                  translate(${-USER_INFO_CENTER.x} ${-USER_INFO_CENTER.y})
+                `}
+              >
+                <path
+                  d={pathDef.d}
+                  fill={leaf.color || pathDef.fill}
+                />
+              </g>
+            );
+          })}
+        </g>
+      </svg>
+    </div>
   );
 };

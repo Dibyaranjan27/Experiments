@@ -25,10 +25,10 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
   onChangeSpeed
 }) => {
   const stages = [
-    { label: 'Sprout', progress: 0.10, icon: Sprout },
-    { label: 'Mature Tree', progress: 0.40, icon: Trees },
-    { label: 'Falling Sway', progress: 0.58, icon: Wind },
-    { label: 'Clockwise Swirl', progress: 0.76, icon: Orbit },
+    { label: 'Sprout', progress: 0.05, icon: Sprout },
+    { label: 'Mature Tree', progress: 0.32, icon: Trees },
+    { label: 'Falling Sway', progress: 0.52, icon: Wind },
+    { label: 'Clockwise Swirl', progress: 0.72, icon: Orbit },
     { label: 'Flower Graphic', progress: 1.0, icon: Flower2 },
   ];
 

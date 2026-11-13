@@ -56,7 +56,7 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
 
   // Animation RAF loop
   const lastTimeRef = useRef<number | null>(null);
-  const totalDuration = 6.0;
+  const totalDuration = 7.5;
 
   useEffect(() => {
     if (!isPlaying) {
