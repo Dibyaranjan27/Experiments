@@ -26,9 +26,9 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
 }) => {
   const stages = [
     { label: 'Sprout', progress: 0.12, icon: Sprout },
-    { label: 'Grow Tree', progress: 0.52, icon: Trees },
-    { label: 'Drop & Swirl', progress: 0.72, icon: Wind },
-    { label: 'Pie Chart', progress: 1.0, icon: PieChart },
+    { label: 'Mature Tree', progress: 0.48, icon: Trees },
+    { label: 'Clockwise Swirl', progress: 0.72, icon: Wind },
+    { label: 'Infographic', progress: 1.0, icon: PieChart },
   ];
 
   const presetCounts = [4, 5, 6, 8];

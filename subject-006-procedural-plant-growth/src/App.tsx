@@ -41,7 +41,7 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-neutral-500">
-                5-Stage Botanical Growth, Leaf Swirl, & Two-Layer Pie Chart
+                Procedural Botanical Growth, Clockwise Swirling Vortex & Whole Self-Care Infographic
               </p>
             </div>
           </div>

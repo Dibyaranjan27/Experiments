@@ -1,6 +1,9 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { LeafData } from './types';
-import { getTwoLayerRosetteLayout, LeafPosition } from '../../utils/leafGeometry';
+import {
+  USER_INFO_CENTER,
+  USER_INFOGRAPHIC_LEAVES
+} from '../../utils/userSvgExtractor';
 
 interface LeafPinwheelProps {
   data: LeafData[];
@@ -21,21 +24,20 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
 }) => {
   const count = data.length;
   const viewBoxHalf = 130;
+  const infoScale = 4.05;
 
-  const positions: LeafPosition[] = useMemo(() => {
-    return getTwoLayerRosetteLayout(count, 0, 0);
-  }, [count]);
+  const behindAngles = [45, 135, 225, 315];
 
-  // Sort draw order: behind leaves first, front leaves next, active leaf last
-  const sortedIndices = useMemo(() => {
-    return data.map((_, i) => i).sort((a, b) => {
-      const isAActive = activeLeafId === data[a].id;
-      const isBActive = activeLeafId === data[b].id;
-      if (isAActive) return 1;
-      if (isBActive) return -1;
-      return (positions[a]?.layerIndex || 0) - (positions[b]?.layerIndex || 0);
-    });
-  }, [data, positions, activeLeafId]);
+  const primaryLeaves: Array<{
+    quad: 'tr' | 'br' | 'bl' | 'tl';
+    dataIndex: number;
+    pathDef: typeof USER_INFOGRAPHIC_LEAVES.tr;
+  }> = [
+    { quad: 'tr', dataIndex: 0, pathDef: USER_INFOGRAPHIC_LEAVES.tr },
+    { quad: 'br', dataIndex: 1, pathDef: USER_INFOGRAPHIC_LEAVES.br },
+    { quad: 'bl', dataIndex: 2, pathDef: USER_INFOGRAPHIC_LEAVES.bl },
+    { quad: 'tl', dataIndex: 3, pathDef: USER_INFOGRAPHIC_LEAVES.tl },
+  ];
 
   return (
     <div
@@ -53,27 +55,66 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
       >
         <defs>
           <filter id="hover-glow" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.28" floodColor="#1e3a1e" />
+            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.32" floodColor="#1e3a1e" />
           </filter>
         </defs>
 
         <g className="leaf-pie-chart">
-          {sortedIndices.map((index) => {
-            const leaf = data[index];
-            const pos = positions[index];
-            if (!leaf || !pos) return null;
+          {/* Behind Leaves for N > 4 */}
+          {count > 4 &&
+            data.slice(4).map((leaf, i) => {
+              const bAngle = behindAngles[i % 4];
+              const isActive = activeLeafId === leaf.id;
+              const isAnyActive = activeLeafId !== null;
+              const isDimmed = isAnyActive && !isActive;
+
+              const bScale = infoScale * 0.85 * (isActive ? 1.08 : isDimmed ? 0.92 : 1.0);
+              const bAlpha = isDimmed ? 0.35 : 1.0;
+
+              return (
+                <g
+                  key={leaf.id}
+                  id={`leaf-${leaf.id}`}
+                  className="cursor-pointer transition-all duration-300 ease-out"
+                  style={{
+                    opacity: bAlpha,
+                    filter: isActive ? 'url(#hover-glow)' : 'none'
+                  }}
+                  onMouseEnter={() => onHoverLeaf(leaf.id)}
+                  onMouseLeave={() => onHoverLeaf(null)}
+                  onClick={() => onClickLeaf(leaf)}
+                >
+                  <g
+                    transform={`
+                      rotate(${bAngle - 45})
+                      scale(${bScale})
+                      translate(${-USER_INFO_CENTER.x}, ${-USER_INFO_CENTER.y})
+                    `}
+                  >
+                    <path
+                      d={USER_INFOGRAPHIC_LEAVES.tr.d}
+                      fill={leaf.color || '#385846'}
+                      className="transition-transform duration-300 ease-out"
+                    />
+                  </g>
+                </g>
+              );
+            })}
+
+          {/* Front 4 Infographic Leaves (Exact Vector Artwork) */}
+          {primaryLeaves.map(({ dataIndex, pathDef }) => {
+            const leaf = data[dataIndex];
+            if (!leaf) return null;
 
             const isActive = activeLeafId === leaf.id;
             const isAnyActive = activeLeafId !== null;
             const isDimmed = isAnyActive && !isActive;
 
-            const currentScale = isActive
-              ? (pos.isBehind ? 1.09 : 1.05)
-              : isDimmed
-              ? pos.scale * 0.94
-              : pos.scale;
+            const activeScale = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
+            const leafOpacity = isDimmed ? 0.35 : 1.0;
 
-            const currentOpacity = isDimmed ? 0.35 : 1;
+            const relX = pathDef.bounds.cx - USER_INFO_CENTER.x;
+            const relY = pathDef.bounds.cy - USER_INFO_CENTER.y;
 
             return (
               <g
@@ -81,23 +122,26 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                 id={`leaf-${leaf.id}`}
                 className="cursor-pointer transition-all duration-300 ease-out"
                 style={{
-                  transformOrigin: '0px 0px',
-                  opacity: currentOpacity,
+                  opacity: leafOpacity,
                   filter: isActive ? 'url(#hover-glow)' : 'none'
                 }}
                 onMouseEnter={() => onHoverLeaf(leaf.id)}
                 onMouseLeave={() => onHoverLeaf(null)}
                 onClick={() => onClickLeaf(leaf)}
               >
-                <path
-                  d={pos.pathD}
-                  fill={leaf.color || pos.color}
+                <g
                   transform={`
-                    ${pos.rotationDeg !== 0 ? `rotate(${pos.rotationDeg})` : ''}
-                    scale(${currentScale})
+                    scale(${infoScale})
+                    ${isActive ? `translate(${relX}, ${relY}) scale(${activeScale}) translate(${-relX}, ${-relY})` : ''}
+                    translate(${-USER_INFO_CENTER.x}, ${-USER_INFO_CENTER.y})
                   `}
-                  className="transition-transform duration-300 ease-out"
-                />
+                >
+                  <path
+                    d={pathDef.d}
+                    fill={leaf.color || pathDef.fill}
+                    className="transition-transform duration-300 ease-out"
+                  />
+                </g>
               </g>
             );
           })}
