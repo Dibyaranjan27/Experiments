@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, Sprout, Trees, Wind, PieChart } from 'lucide-react';
+import { Play, Pause, RotateCcw, Sprout, Trees, Wind, Orbit, Flower2 } from 'lucide-react';
 
 interface AnimationControlsProps {
   isPlaying: boolean;
@@ -25,10 +25,11 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
   onChangeSpeed
 }) => {
   const stages = [
-    { label: 'Sprout', progress: 0.12, icon: Sprout },
-    { label: 'Mature Tree', progress: 0.48, icon: Trees },
-    { label: 'Clockwise Swirl', progress: 0.72, icon: Wind },
-    { label: 'Infographic', progress: 1.0, icon: PieChart },
+    { label: 'Sprout', progress: 0.10, icon: Sprout },
+    { label: 'Mature Tree', progress: 0.40, icon: Trees },
+    { label: 'Falling Sway', progress: 0.58, icon: Wind },
+    { label: 'Clockwise Swirl', progress: 0.76, icon: Orbit },
+    { label: 'Flower Graphic', progress: 1.0, icon: Flower2 },
   ];
 
   const presetCounts = [4, 5, 6, 8];
@@ -77,7 +78,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto py-1">
           {stages.map(stage => {
             const Icon = stage.icon;
-            const isCurrent = Math.abs(progress - stage.progress) < 0.14 || (stage.progress === 1.0 && progress >= 0.85);
+            const isCurrent = Math.abs(progress - stage.progress) < 0.12 || (stage.progress === 1.0 && progress >= 0.88);
 
             return (
               <button
@@ -100,7 +101,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
       {/* Middle Row: Continuous Timeline Scrubber */}
       <div className="py-4">
         <div className="flex items-center justify-between text-xs font-medium text-neutral-500 mb-1.5">
-          <span>Life Cycle Timeline (Seed $\to$ Tree $\to$ Swirl $\to$ Pie Chart)</span>
+          <span>Life Cycle Timeline (Sprout $\to$ Tree $\to$ Falling Leaf Sway $\to$ Clockwise Swirl $\to$ Flower)</span>
           <span className="font-mono text-emerald-800 font-semibold">{Math.round(progress * 100)}%</span>
         </div>
         <input
@@ -110,34 +111,34 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
           step="0.005"
           value={progress}
           onChange={(e) => onScrub(parseFloat(e.target.value))}
-          className="w-full h-2 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+          className="w-full h-2 bg-neutral-200 rounded-lg appearance-none cursor-pointer accent-emerald-700 focus:outline-none"
         />
       </div>
 
       {/* Bottom Row: Dynamic Leaves Count Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-100 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-neutral-100 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-neutral-700">Dynamic Leaves:</span>
-          <div className="flex items-center gap-1">
+          <span className="font-semibold text-neutral-600">Leaves in Infographic:</span>
+          <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
             {presetCounts.map(count => (
               <button
                 key={count}
                 onClick={() => onChangeLeafCount(count)}
-                className={`px-3 h-7 rounded-lg font-bold flex items-center justify-center transition-all ${
+                className={`px-3 py-1 rounded-lg font-semibold transition-all ${
                   leafCount === count
-                    ? 'bg-emerald-700 text-white shadow-xs scale-105'
-                    : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+                    ? 'bg-white text-emerald-900 shadow-xs'
+                    : 'text-neutral-500 hover:text-neutral-900'
                 }`}
               >
-                {count} {count === 4 ? '(Spec)' : count > 4 ? '(+Behind)' : ''}
+                {count} Leaves {count > 4 ? '(Corner Petals)' : ''}
               </button>
             ))}
           </div>
         </div>
 
-        <span className="text-neutral-500">
-          Tip: Leaves beyond 4 are placed in the &apos;Behind&apos; layer. Hovering brings them forward.
-        </span>
+        <div className="text-neutral-400 text-[11px]">
+          Hover or click on leaves to spotlight data
+        </div>
       </div>
     </div>
   );

@@ -1,8 +1,10 @@
 // Pixel-perfect leaf paths and geometry extracted directly from the reference image
+// and user vector artwork from leaves.svg
 
 export interface LeafPosition {
   id: string;
-  isBehind: boolean;
+  isBehind: boolean; // kept for backwards-compat, false for flower petals
+  isPetal?: boolean;
   color: string;
   rotationDeg: number;
   scale: number;
@@ -84,7 +86,7 @@ export const REFERENCE_LEAVES = [
 /**
  * Generates layout positions for arbitrary N leaves:
  * - When N = 4: Returns the EXACT reference configuration.
- * - When N > 4: Extra leaves are positioned in the BEHIND layer (at 45° offset).
+ * - When N > 4: Extra leaves are positioned in the CORNER / OPEN SECTORS like flower petals (NOT hidden behind).
  */
 export function getTwoLayerRosetteLayout(
   leafCount: number,
@@ -94,12 +96,13 @@ export function getTwoLayerRosetteLayout(
 ): LeafPosition[] {
   const positions: LeafPosition[] = [];
 
-  // Front 4 leaves
+  // Core 4 leaves (the 4 main quadrants)
   for (let i = 0; i < Math.min(leafCount, 4); i++) {
     const ref = REFERENCE_LEAVES[i];
     positions.push({
       id: ref.id,
       isBehind: false,
+      isPetal: false,
       color: ref.color,
       rotationDeg: 0,
       scale: 1.0,
@@ -113,28 +116,30 @@ export function getTwoLayerRosetteLayout(
     });
   }
 
-  // Behind leaves for N > 4
+  // Corner flower petal positions for N > 4
+  // Cardinal openings: North (top), East (right), South (bottom), West (left)
   if (leafCount > 4) {
-    const behindAngles = [45, 135, 225, 315];
+    const petalAngles = [270, 90, 0, 180]; // Top, Bottom, Right, Left
     for (let i = 4; i < leafCount; i++) {
       const idx = (i - 4) % 4;
-      const angleDeg = behindAngles[idx];
+      const angleDeg = petalAngles[idx];
       const rad = (angleDeg * Math.PI) / 180;
       const isRight = Math.cos(rad) >= 0;
 
-      // Behind leaves use LargeLeaf scaled down slightly (0.88x) to peek out gracefully
+      // Flower petals radiating in the corner openings - fully visible, not hidden!
       positions.push({
-        id: `behind-${i}`,
-        isBehind: true,
+        id: `petal-${i}`,
+        isBehind: false,
+        isPetal: true,
         color: idx % 2 === 0 ? '#385846' : '#558D51',
-        rotationDeg: angleDeg - 45,
-        scale: 0.88,
+        rotationDeg: angleDeg + 45,
+        scale: 0.95,
         side: isRight ? 'right' : 'left',
-        layerIndex: 10 + (i - 4),
+        layerIndex: 25 + (i - 4),
         pathD: LARGE_LEAF_PATH,
         tipOffset: {
-          x: centerX + Math.cos(rad) * 90,
-          y: centerY + Math.sin(rad) * 90
+          x: centerX + Math.cos(rad) * 92,
+          y: centerY + Math.sin(rad) * 92
         }
       });
     }

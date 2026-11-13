@@ -11,9 +11,9 @@ export function App() {
 
   const presets = [
     { id: 'reference', name: 'Reference (4 Leaves)', data: PRESET_4_LEAVES, count: 4 },
-    { id: 'elements', name: '5 Leaves (+1 Behind)', data: PRESET_5_LEAVES, count: 5 },
-    { id: 'pillars', name: '6 Leaves (+2 Behind)', data: PRESET_6_LEAVES, count: 6 },
-    { id: 'wellness', name: '8 Leaves (+4 Behind)', data: PRESET_8_LEAVES, count: 8 },
+    { id: 'elements', name: '5 Leaves (Corner Petal)', data: PRESET_5_LEAVES, count: 5 },
+    { id: 'pillars', name: '6 Leaves (Corner Petals)', data: PRESET_6_LEAVES, count: 6 },
+    { id: 'wellness', name: '8 Leaves (Flower Rosette)', data: PRESET_8_LEAVES, count: 8 },
   ];
 
   const handleSelectPreset = (preset: typeof presets[0]) => {
@@ -60,7 +60,7 @@ export function App() {
                       : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  {p.count}L {p.count > 4 ? '(Behind)' : ''}
+                  {p.count}L {p.count > 4 ? '(Flower)' : ''}
                 </button>
               ))}
             </div>
@@ -159,25 +159,25 @@ export default function MyPage() {
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
                 <div>
-                  <strong className="text-neutral-900">Botanical Growth (0% - 58%):</strong> Continuous progression through the 5 stages: seed sprout in soil mound $\to$ 2-leaf seedling $\to$ young plant $\to$ woody trunk $\to$ mature bushy tree.
+                  <strong className="text-neutral-900">Botanical Growth (0% - 46%):</strong> Sprout $\to$ Seedling $\to$ Young Plant $\to$ Mature Tree using your exact SVG vector paths from <code className="text-xs bg-neutral-100 px-1 py-0.5 rounded text-emerald-800 font-mono">leaves.svg</code> directly from the baseline (no soil mound).
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
                 <div>
-                  <strong className="text-neutral-900">Tree Drops (58% - 68%):</strong> Mature tree drops downward and fades out; leaves cleanly detach from branch twigs.
+                  <strong className="text-neutral-900">Falling Leaf Drift & Sway (46% - 68%):</strong> Leaves detach and flutter downward, swinging left and right with realistic aerodynamic banking tilt like falling autumn leaves.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
                 <div>
-                  <strong className="text-neutral-900">Circular Swirl (62% - 85%):</strong> Detached leaves accelerate into a swirling circular vortex orbiting the center as the orbit contracts.
+                  <strong className="text-neutral-900">Clockwise Swirling Vortex (66% - 84%):</strong> A circular wind picks up all leaves into a contracting clockwise spiral.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
                 <div>
-                  <strong className="text-neutral-900">Pie Chart Settle (85% - 100%):</strong> Leaves coalesce into the exact pristine quadrant pinwheel with clean white cross gap (no center seed). Extra leaves layer behind.
+                  <strong className="text-neutral-900">Flower Infographic Settle (84% - 100%):</strong> 4 core leaves lock into your exact handcrafted clover, and for $N &gt; 4$, extra leaves blossom in the corner petal openings like an open flower (fully visible, not hidden!).
                 </div>
               </li>
             </ul>
@@ -185,7 +185,7 @@ export default function MyPage() {
             <div className="mt-5 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/60 flex items-center gap-3 text-xs text-emerald-900">
               <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
-                Try toggling 5L, 6L, or 8L to see extra leaves layered behind in the rosette!
+                Try toggling 5L, 6L, or 8L to see extra flower petals radiate in the corner openings!
               </span>
             </div>
           </div>

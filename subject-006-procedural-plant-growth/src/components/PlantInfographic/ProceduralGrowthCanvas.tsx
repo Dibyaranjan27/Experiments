@@ -11,7 +11,6 @@ import {
   USER_TREE_LEAVES,
   USER_INFOGRAPHIC_LEAVES
 } from '../../utils/userSvgExtractor';
-import { drawSoilMound } from '../../utils/botanicalArt';
 
 interface ProceduralGrowthCanvasProps {
   data: LeafData[];
@@ -35,7 +34,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const count = data.length;
 
-  // Pre-instantiate Path2D objects once so 60fps rendering is completely stutter-free
+  // Pre-instantiate Path2D objects once for high-performance 60fps rendering
   const paths = useMemo(() => {
     return {
       sprout: USER_STAGE_SPROUT.map(p => ({ ...p, p2d: new Path2D(p.d) })),
@@ -51,18 +50,6 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       }
     };
   }, []);
-
-  // Mapping from data leaf items to the 4 primary infographic quadrants
-  // Index 0: Innovation (Top-Right, 'tr')
-  // Index 1: Personalization (Bottom-Right, 'br')
-  // Index 2: Prevention (Bottom-Left, 'bl')
-  // Index 3: Empathy (Top-Left, 'tl')
-  const quadrantMap: Record<number, 'tr' | 'br' | 'bl' | 'tl'> = useMemo(() => ({
-    0: 'tr',
-    1: 'br',
-    2: 'bl',
-    3: 'tl'
-  }), []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -80,46 +67,28 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     ctx.clearRect(0, 0, width, height);
 
     const centerX = width / 2;
-    const groundY = height * 0.86;
+    const groundY = height * 0.88;
     const centerGraphicY = height / 2;
 
     const treeScale = 2.45;
     const infoScale = 4.05;
 
-    // --- TIMELINE MILESTONES ---
-    // 0.00 - 0.14: Sprout emerging from soil
-    // 0.12 - 0.26: Seedling expanding
-    // 0.24 - 0.38: Young Plant branching
-    // 0.36 - 0.54: Mature Tree in full bloom (wind flutter)
-    // 0.54 - 0.65: Detachment & Pendulum Falling
-    // 0.64 - 0.82: CLOCKWISE Swirling Vortex
-    // 0.82 - 1.00: Infographic Convergence & Interactive Settle
+    // --- REFINED TIMELINE MILESTONES ---
+    // 0.00 - 0.46: Botanical Growth through user's SVG stages (Sprout -> Seedling -> Young -> Mature Tree, NO soil)
+    // 0.46 - 0.68: Detachment & Realistic Falling Leaf Side-to-Side Swing (swaying left and right)
+    // 0.66 - 0.84: All leaves gather into a Clockwise Swirling Vortex
+    // 0.84 - 1.00: Settle into Infographic Clover / Flower (extra leaves in corner petal openings, NOT hidden!)
 
     const t = clamp(progress, 0, 1);
 
     // ==========================================
-    // 1. SOIL MOUND
+    // 1. BOTANICAL GROWTH STAGES (0.00 to 0.46, NO SOIL)
     // ==========================================
-    if (t < 0.66) {
-      const soilDropT = clamp((t - 0.54) / 0.12, 0, 1);
-      const soilDropY = easeInOutCubic(soilDropT) * 70;
-      const soilOpacity = 1 - easeInOutCubic(soilDropT);
-
-      ctx.save();
-      ctx.globalAlpha = soilOpacity;
-      drawSoilMound(ctx, centerX, groundY + soilDropY, 160, 32);
-      ctx.restore();
-    }
-
-    // ==========================================
-    // 2. BOTANICAL GROWTH STAGES (0.00 to 0.54)
-    // ==========================================
-    if (t < 0.66) {
-      const dropT = clamp((t - 0.54) / 0.11, 0, 1);
-      const dropY = easeInOutCubic(dropT) * 140;
+    if (t < 0.62) {
+      const dropT = clamp((t - 0.46) / 0.12, 0, 1);
+      const dropY = easeInOutCubic(dropT) * 160;
       const trunkOpacity = 1 - easeInOutCubic(dropT);
 
-      // Helper to position botanical growth stage at base (centerX, groundY)
       const drawStage = (
         items: Array<{ p2d: Path2D; fill: string; stroke: string; strokeWidth: string }>,
         baseX: number,
@@ -152,40 +121,38 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       };
 
       // Stage 1: Sprout (path33 stem + path35 leaf)
-      if (t < 0.20) {
-        const sproutGrow = easeInOutCubic(clamp(t / 0.12, 0, 1));
-        const sproutFade = 1 - clamp((t - 0.14) / 0.06, 0, 1);
+      if (t < 0.16) {
+        const sproutGrow = easeInOutCubic(clamp(t / 0.10, 0, 1));
+        const sproutFade = 1 - clamp((t - 0.10) / 0.06, 0, 1);
         drawStage(paths.sprout, 40.75, 277.6, treeScale * sproutGrow, sproutFade);
       }
 
       // Stage 2: Seedling (path31 stem + path3-5 leaf + path32 leaf)
-      if (t >= 0.12 && t < 0.32) {
-        const seedlingGrow = easeInOutCubic(clamp((t - 0.12) / 0.10, 0, 1));
-        const seedlingFade = t < 0.24 ? 1 : 1 - clamp((t - 0.24) / 0.08, 0, 1);
+      if (t >= 0.08 && t < 0.26) {
+        const seedlingGrow = easeInOutCubic(clamp((t - 0.08) / 0.10, 0, 1));
+        const seedlingFade = t < 0.18 ? 1 : 1 - clamp((t - 0.18) / 0.08, 0, 1);
         drawStage(paths.seedling, 71.7, 277.6, treeScale * (0.8 + 0.2 * seedlingGrow), seedlingFade);
       }
 
       // Stage 3: Young Plant (path36 stem + path37-42 leaves)
-      if (t >= 0.24 && t < 0.44) {
-        const youngGrow = easeInOutCubic(clamp((t - 0.24) / 0.10, 0, 1));
-        const youngFade = t < 0.36 ? 1 : 1 - clamp((t - 0.36) / 0.08, 0, 1);
+      if (t >= 0.18 && t < 0.36) {
+        const youngGrow = easeInOutCubic(clamp((t - 0.18) / 0.10, 0, 1));
+        const youngFade = t < 0.28 ? 1 : 1 - clamp((t - 0.28) / 0.08, 0, 1);
         drawStage(paths.young, 108.95, 277.6, treeScale * (0.85 + 0.15 * youngGrow), youngFade);
       }
 
       // Stage 4: Mature Tree Trunk & Limbs (path43-46)
-      if (t >= 0.36) {
-        const matureGrow = easeInOutCubic(clamp((t - 0.36) / 0.10, 0, 1));
+      if (t >= 0.28) {
+        const matureGrow = easeInOutCubic(clamp((t - 0.28) / 0.10, 0, 1));
         drawStage(paths.trunk, USER_TREE_BASE.x, USER_TREE_BASE.y, treeScale * (0.9 + 0.1 * matureGrow), trunkOpacity, dropY);
       }
     }
 
     // ==========================================
-    // 3. TREE LEAVES: MATURITY, FALL, & CLOCKWISE SWIRL
+    // 2. TREE LEAVES: MATURITY BEFORE DETACHMENT (0.30 to 0.46)
     // ==========================================
-
-    // At tree maturity before detachment (t: 0.36 to 0.54)
-    if (t >= 0.36 && t < 0.54) {
-      const treeLeafAppear = easeInOutCubic(clamp((t - 0.36) / 0.12, 0, 1));
+    if (t >= 0.30 && t < 0.46) {
+      const treeLeafAppear = easeInOutCubic(clamp((t - 0.30) / 0.10, 0, 1));
 
       ctx.save();
       ctx.translate(centerX, groundY);
@@ -193,8 +160,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       ctx.translate(-USER_TREE_BASE.x, -USER_TREE_BASE.y);
 
       paths.treeLeaves.forEach((leaf, idx) => {
-        // Subtle natural wind flutter
-        const flutter = Math.sin(t * 30 + idx * 0.7) * 0.04;
+        const flutter = Math.sin(t * 24 + idx * 0.8) * 0.04;
         const cx = leaf.bounds.cx;
         const cy = leaf.bounds.cy;
 
@@ -212,14 +178,16 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     }
 
     // ==========================================
-    // 4. DETACHMENT, FALL, CLOCKWISE VORTEX & SETTLE (t >= 0.54)
+    // 3. DETACHMENT: FALLING LEAF SIDE-TO-SIDE SWING (0.46 to 0.68)
+    //    & CLOCKWISE SWIRLING VORTEX (0.66 to 0.84)
+    //    & FLOWER / CLOVER SETTLE (0.84 to 1.00)
     // ==========================================
-    if (t >= 0.54) {
-      const fallT = clamp((t - 0.54) / 0.10, 0, 1);
-      const swirlT = clamp((t - 0.62) / 0.22, 0, 1);
-      const settleT = clamp((t - 0.82) / 0.18, 0, 1);
+    if (t >= 0.46) {
+      const fallT = clamp((t - 0.46) / 0.22, 0, 1);
+      const swirlT = clamp((t - 0.66) / 0.18, 0, 1);
+      const settleT = clamp((t - 0.84) / 0.16, 0, 1);
 
-      // Calculate initial branch world coordinate for each of the 21 leaves
+      // Branch world coordinates for all 21 leaves
       const branchPositions = USER_TREE_LEAVES.map(leaf => {
         const dx = (leaf.bounds.cx - USER_TREE_BASE.x) * treeScale;
         const dy = (leaf.bounds.cy - USER_TREE_BASE.y) * treeScale;
@@ -230,49 +198,49 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         };
       });
 
-      // Target dock positions for the 4 infographic leaves in canvas pixels
-      const infoTargets: Record<'tr' | 'br' | 'bl' | 'tl', { x: number; y: number; id: string }> = {
+      // Target dock coordinates for the 4 core infographic leaves
+      const infoTargets: Record<'tr' | 'br' | 'bl' | 'tl', { x: number; y: number }> = {
         tr: {
           x: centerX + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-          id: data[0]?.id || 'innovation'
+          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cy - USER_INFO_CENTER.y) * infoScale
         },
         br: {
           x: centerX + (USER_INFOGRAPHIC_LEAVES.br.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.br.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-          id: data[1]?.id || 'personalization'
+          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.br.bounds.cy - USER_INFO_CENTER.y) * infoScale
         },
         bl: {
           x: centerX + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-          id: data[2]?.id || 'prevention'
+          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cy - USER_INFO_CENTER.y) * infoScale
         },
         tl: {
           x: centerX + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-          id: data[3]?.id || 'empathy'
+          y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cy - USER_INFO_CENTER.y) * infoScale
         }
       };
 
-      // Assign 4 specific tree leaves out of 21 to transition into the 4 infographic quadrants
-      const primaryLeafIndices: Record<'tr' | 'br' | 'bl' | 'tl', number> = {
-        tr: 1,  // path52 (#83ca82 / sage)
-        br: 3,  // path54 (#83ca82 / mint)
-        bl: 0,  // path51 (#488543 / deep emerald)
-        tl: 5   // path56 (#488543 / forest)
+      const primaryIndices: Record<'tr' | 'br' | 'bl' | 'tl', number> = {
+        tr: 1,  // path52
+        br: 3,  // path54
+        bl: 0,  // path51
+        tl: 5   // path56
       };
 
-      // Behind layer targets for N > 4 (e.g. 5L, 6L, 8L)
-      const behindAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
-      const behindRadius = 78;
+      // Corner flower petal angles for N > 4 (in the openings like flower petals: North, South, East, West)
+      const petalAngles = [
+        Math.PI * 1.5, // North (top opening between TL and TR)
+        Math.PI * 0.5, // South (bottom opening between BL and BR)
+        0,             // East (right opening between TR and BR)
+        Math.PI        // West (left opening between TL and BL)
+      ];
+      const petalRadius = 88;
 
-      // Draw all 21 leaves through Fall -> Clockwise Swirl -> Dock
+      // Render all 21 leaves through the dynamic phases
       USER_TREE_LEAVES.forEach((leaf, idx) => {
         const branch = branchPositions[idx];
-        const isPrimaryTr = idx === primaryLeafIndices.tr;
-        const isPrimaryBr = idx === primaryLeafIndices.br;
-        const isPrimaryBl = idx === primaryLeafIndices.bl;
-        const isPrimaryTl = idx === primaryLeafIndices.tl;
+        const isPrimaryTr = idx === primaryIndices.tr;
+        const isPrimaryBr = idx === primaryIndices.br;
+        const isPrimaryBl = idx === primaryIndices.bl;
+        const isPrimaryTl = idx === primaryIndices.tl;
         const isPrimary = isPrimaryTr || isPrimaryBr || isPrimaryBl || isPrimaryTl;
 
         let primaryQuad: 'tr' | 'br' | 'bl' | 'tl' | null = null;
@@ -281,81 +249,95 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         else if (isPrimaryBl) primaryQuad = 'bl';
         else if (isPrimaryTl) primaryQuad = 'tl';
 
-        // Check if this leaf serves as a behind leaf for N > 4
-        let behindIndex = -1;
+        // Check if this leaf serves as a flower petal for N > 4
+        let petalIndex = -1;
         if (!isPrimary && count > 4) {
-          const behindCandidateIndex = idx - 7;
-          if (behindCandidateIndex >= 0 && behindCandidateIndex < (count - 4)) {
-            behindIndex = behindCandidateIndex;
+          const candidate = idx - 8;
+          if (candidate >= 0 && candidate < (count - 4)) {
+            petalIndex = candidate;
           }
         }
 
-        // 1. PENDULUM FALL MOTION (0.54 - 0.65)
+        // ----------------------------------------------------
+        // A. TRUE FALLING LEAF MOTION (SWINGING LEFT AND RIGHT)
+        // ----------------------------------------------------
+        // Aerodynamic flutter: leaf drifts downwards while oscillating widely side-to-side
+        // Banking angle tilts into the glide direction
         const fallEase = easeInOutCubic(fallT);
-        const swingFreq = 2.2 + (idx % 4) * 0.4;
-        const swingAmp = 18 + (idx % 5) * 4;
-        const swingPhase = (idx * 0.95);
+        const swingFreq = 2.4 + (idx % 3) * 0.5; // oscillation rate
+        const swingAmp = 42 + (idx % 5) * 6;     // wide side-to-side swing (42px to 66px!)
+        const swingPhase = (idx * 1.1);
 
-        const fallY = branch.y + fallEase * 85 + fallEase * fallEase * 45;
-        const fallX = branch.x + Math.sin(fallT * Math.PI * swingFreq + swingPhase) * swingAmp * (1 + fallEase * 0.5);
-        const fallRot = Math.cos(fallT * Math.PI * swingFreq + swingPhase) * 0.45;
+        const currentSwing = Math.sin(fallT * Math.PI * swingFreq + swingPhase);
+        const currentSwingVel = Math.cos(fallT * Math.PI * swingFreq + swingPhase);
 
-        // 2. CLOCKWISE SWIRLING VORTEX MOTION (0.62 - 0.84)
-        // Strictly Clockwise: theta increases with time!
+        // Falling down smoothly
+        const fallY = branch.y + fallEase * 115 + fallEase * fallEase * 50;
+        // Swaying side to side (left - right)
+        const fallX = branch.x + currentSwing * swingAmp * (0.8 + fallEase * 0.5);
+        // Tilting into the direction of glide (when moving right, banks right; when moving left, banks left)
+        const fallRot = currentSwingVel * 0.65;
+
+        // ----------------------------------------------------
+        // B. CLOCKWISE SWIRLING VORTEX MOTION
+        // ----------------------------------------------------
+        // Wind gusts in, curling all falling leaves into a unified clockwise circular vortex
         const swirlEase = easeInOutCubic(swirlT);
         const vortexStartAngle = Math.atan2(fallY - centerGraphicY, fallX - centerX);
         const initialOrbitDist = Math.hypot(fallX - centerX, fallY - centerGraphicY);
 
-        // Orbit radius contracts smoothly from entry distance to docking distance
-        const dockRadius = isPrimary ? 38 : (behindIndex >= 0 ? behindRadius : 20);
+        // Orbit radius contracts smoothly toward dock position
+        const dockRadius = isPrimary ? 38 : (petalIndex >= 0 ? petalRadius : 22);
         const currentRadius = initialOrbitDist * (1 - swirlEase) + dockRadius * swirlEase;
 
-        // Clockwise rotation: positive delta angle (1.8 to 2.2 full revolutions)
-        const totalClockwiseRevs = 2.2;
+        // STRICTLY CLOCKWISE (positive delta angle)
+        const totalClockwiseRevs = 2.5;
         const currentAngle = vortexStartAngle + swirlEase * (totalClockwiseRevs * Math.PI * 2);
 
         const vortexX = centerX + Math.cos(currentAngle) * currentRadius;
         const vortexY = centerGraphicY + Math.sin(currentAngle) * currentRadius;
-        const vortexRot = currentAngle + Math.PI * 0.5; // Tangential orientation in clockwise stream
+        const vortexRot = currentAngle + Math.PI * 0.5; // tangential orientation along wind stream
 
-        // Smooth transition from Fall to Swirl
-        const posAfterFallX = fallX * (1 - swirlEase) + vortexX * swirlEase;
-        const posAfterFallY = fallY * (1 - swirlEase) + vortexY * swirlEase;
-        const rotAfterFall = fallRot * (1 - swirlEase) + vortexRot * swirlEase;
+        // Blend from falling sway into clockwise swirl
+        const motionX = fallX * (1 - swirlEase) + vortexX * swirlEase;
+        const motionY = fallY * (1 - swirlEase) + vortexY * swirlEase;
+        const motionRot = fallRot * (1 - swirlEase) + vortexRot * swirlEase;
 
-        // 3. SETTLE & DOCKING (0.82 - 1.00)
+        // ----------------------------------------------------
+        // C. FLOWER / CLOVER DOCKING
+        // ----------------------------------------------------
         const settleEase = easeInOutCubic(settleT);
 
-        let finalX = posAfterFallX;
-        let finalY = posAfterFallY;
+        let finalX = motionX;
+        let finalY = motionY;
         let finalScale = treeScale;
-        let finalRot = rotAfterFall;
+        let finalRot = motionRot;
         let finalOpacity = 1;
 
         if (isPrimary && primaryQuad) {
           const target = infoTargets[primaryQuad];
-          finalX = posAfterFallX * (1 - settleEase) + target.x * settleEase;
-          finalY = posAfterFallY * (1 - settleEase) + target.y * settleEase;
+          finalX = motionX * (1 - settleEase) + target.x * settleEase;
+          finalY = motionY * (1 - settleEase) + target.y * settleEase;
           finalScale = treeScale * (1 - settleEase) + infoScale * settleEase;
-          finalRot = rotAfterFall * (1 - settleEase); // Settle into upright orientation
+          finalRot = motionRot * (1 - settleEase);
           finalOpacity = 1;
-        } else if (behindIndex >= 0) {
-          const bAngle = behindAngles[behindIndex % 4];
-          const bTargetX = centerX + Math.cos(bAngle) * behindRadius;
-          const bTargetY = centerGraphicY + Math.sin(bAngle) * behindRadius;
-          finalX = posAfterFallX * (1 - settleEase) + bTargetX * settleEase;
-          finalY = posAfterFallY * (1 - settleEase) + bTargetY * settleEase;
-          finalScale = treeScale * (1 - settleEase) + (infoScale * 0.82) * settleEase;
-          finalRot = rotAfterFall * (1 - settleEase) + (bAngle - Math.PI * 0.25) * settleEase;
+        } else if (petalIndex >= 0) {
+          const pAngle = petalAngles[petalIndex % 4];
+          const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
+          const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
+          finalX = motionX * (1 - settleEase) + pTargetX * settleEase;
+          finalY = motionY * (1 - settleEase) + pTargetY * settleEase;
+          finalScale = treeScale * (1 - settleEase) + (infoScale * 0.92) * settleEase;
+          finalRot = motionRot * (1 - settleEase) + (pAngle + Math.PI * 0.25) * settleEase;
           finalOpacity = 1;
         } else {
-          // Excess leaves gently dissolve into misty green particles
+          // Excess leaves dissolve into subtle green air sparkle
           const dissolveT = clamp((t - 0.78) / 0.12, 0, 1);
           finalOpacity = 1 - easeInOutCubic(dissolveT);
-          finalScale = treeScale * (1 - dissolveT * 0.6);
+          finalScale = treeScale * (1 - dissolveT * 0.5);
         }
 
-        // Draw swirling / docking leaf if visible
+        // Draw leaf during fall / swirl / transition
         if (finalOpacity > 0.01 && settleT < 0.95) {
           ctx.save();
           ctx.globalAlpha = finalOpacity;
@@ -371,7 +353,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       });
 
       // ==========================================
-      // 5. PRISTINE SETTLED INFOGRAPHIC (t >= 0.82)
+      // 4. SETTLED INFOGRAPHIC & FLOWER PETALS (t >= 0.84)
       // ==========================================
       if (settleT > 0.05) {
         const infoAlpha = easeInOutCubic(settleT);
@@ -379,39 +361,39 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         ctx.save();
         ctx.globalAlpha = infoAlpha;
 
-        // Draw Behind Layer leaves if N > 4
+        // Draw Extra Flower Petals in corner openings for N > 4 (FULLY VISIBLE, NOT HIDDEN!)
         if (count > 4) {
           for (let i = 4; i < count; i++) {
-            const behindIdx = (i - 4) % 4;
-            const bAngle = behindAngles[behindIdx];
+            const pIdx = (i - 4) % 4;
+            const pAngle = petalAngles[pIdx];
             const leafData = data[i];
-            const isBehindActive = activeLeafId === leafData?.id;
-            const isDimmed = activeLeafId !== null && !isBehindActive;
+            const isPetalActive = activeLeafId === leafData?.id;
+            const isDimmed = activeLeafId !== null && !isPetalActive;
 
-            const bScale = infoScale * 0.85 * (isBehindActive ? 1.08 : isDimmed ? 0.92 : 1);
-            const bAlpha = isDimmed ? 0.35 : 1;
+            const pScale = infoScale * 0.94 * (isPetalActive ? 1.08 : isDimmed ? 0.92 : 1);
+            const pAlpha = isDimmed ? 0.35 : 1.0;
 
             ctx.save();
-            ctx.globalAlpha = infoAlpha * bAlpha;
+            ctx.globalAlpha = infoAlpha * pAlpha;
             ctx.translate(centerX, centerGraphicY);
-            ctx.rotate(bAngle - Math.PI * 0.25);
-            ctx.scale(bScale, bScale);
+            ctx.rotate(pAngle + Math.PI * 0.25);
+            ctx.scale(pScale, pScale);
             ctx.translate(-USER_INFO_CENTER.x, -USER_INFO_CENTER.y);
 
-            if (isBehindActive) {
-              ctx.shadowColor = 'rgba(20, 50, 25, 0.4)';
-              ctx.shadowBlur = 16;
+            if (isPetalActive) {
+              ctx.shadowColor = 'rgba(20, 50, 25, 0.45)';
+              ctx.shadowBlur = 18;
               ctx.shadowOffsetY = 4;
             }
 
-            // Behind leaves use large leaf path2
-            ctx.fillStyle = leafData?.color || '#385846';
+            // Petals use the user's authentic large leaf vector
+            ctx.fillStyle = leafData?.color || (pIdx % 2 === 0 ? '#385846' : '#558D51');
             ctx.fill(paths.infographic.tr.p2d);
             ctx.restore();
           }
         }
 
-        // Draw the 4 Pristine Infographic Leaves (Direct User Vector Graphics)
+        // Draw the 4 Core Infographic Leaves
         const primaryQuadrants: Array<{
           quad: 'tr' | 'br' | 'bl' | 'tl';
           dataIndex: number;
@@ -440,18 +422,15 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
           ctx.save();
           ctx.globalAlpha = infoAlpha * leafAlpha;
 
-          // Shadow when hovered or selected
           if (isActive) {
             ctx.shadowColor = 'rgba(25, 55, 30, 0.38)';
             ctx.shadowBlur = 18;
             ctx.shadowOffsetY = 5;
           }
 
-          // Transform: center -> scale -> relative leaf offset for active pop
           ctx.translate(centerX, centerGraphicY);
           ctx.scale(infoScale, infoScale);
 
-          // Pop outward from leaf center when active
           if (isActive) {
             const relX = leafCx - USER_INFO_CENTER.x;
             const relY = leafCy - USER_INFO_CENTER.y;
@@ -461,8 +440,6 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
           }
 
           ctx.translate(-USER_INFO_CENTER.x, -USER_INFO_CENTER.y);
-
-          // Fill leaf with its exact color
           ctx.fillStyle = leafData.color || pathDef.fill;
           ctx.fill(pathDef.p2d);
 
@@ -472,11 +449,11 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         ctx.restore();
       }
     }
-  }, [data, progress, width, height, activeLeafId, count, paths, quadrantMap]);
+  }, [data, progress, width, height, activeLeafId, count, paths]);
 
-  // Interactive Hit Testing for Hover & Click (when settled, t >= 0.80)
+  // Interactive Hit Testing for Hover & Click (t >= 0.82)
   const getLeafAtCoords = (mouseX: number, mouseY: number): LeafData | null => {
-    if (progress < 0.80) return null;
+    if (progress < 0.82) return null;
     const centerX = width / 2;
     const centerGraphicY = height / 2;
 
@@ -486,27 +463,21 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
 
     // Front 4 leaves radius ~ 110px
     if (dist < 115 && dist > 8) {
-      // Determine quadrant:
-      // Top-Right: dx > 0, dy < 0 => index 0 (Innovation)
-      // Bottom-Right: dx > 0, dy > 0 => index 1 (Personalization)
-      // Bottom-Left: dx < 0, dy > 0 => index 2 (Prevention)
-      // Top-Left: dx < 0, dy < 0 => index 3 (Empathy)
-      if (dx >= 0 && dy < 0) return data[0] || null;
-      if (dx >= 0 && dy >= 0) return data[1] || null;
-      if (dx < 0 && dy >= 0) return data[2] || null;
-      if (dx < 0 && dy < 0) return data[3] || null;
+      if (dx >= 0 && dy < 0) return data[0] || null; // TR: Innovation
+      if (dx >= 0 && dy >= 0) return data[1] || null; // BR: Personalization
+      if (dx < 0 && dy >= 0) return data[2] || null; // BL: Prevention
+      if (dx < 0 && dy < 0) return data[3] || null; // TL: Empathy
     }
 
-    // Behind leaves for N > 4
-    if (count > 4 && dist >= 85 && dist <= 145) {
+    // Flower petals for N > 4 in corner/cardinal openings
+    if (count > 4 && dist >= 70 && dist <= 145) {
       const angle = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2);
-      // Behind angles: 45° (PI*0.25), 135° (PI*0.75), 225° (PI*1.25), 315° (PI*1.75)
-      const behindAngleStep = Math.PI * 0.5;
+      const petalAngles = [Math.PI * 1.5, Math.PI * 0.5, 0, Math.PI]; // North, South, East, West
       for (let i = 4; i < count; i++) {
-        const targetAngle = Math.PI * 0.25 + ((i - 4) % 4) * behindAngleStep;
+        const targetAngle = petalAngles[(i - 4) % 4];
         let diff = Math.abs(angle - targetAngle);
         if (diff > Math.PI) diff = Math.PI * 2 - diff;
-        if (diff < 0.35) {
+        if (diff < 0.42) {
           return data[i] || null;
         }
       }
@@ -516,7 +487,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.80) return;
+    if (progress < 0.82) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -529,7 +500,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (progress < 0.80) return;
+    if (progress < 0.82) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -551,7 +522,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       onMouseLeave={() => onHoverLeaf(null)}
       onClick={handleCanvasClick}
       className={`mx-auto transition-transform duration-300 ${
-        progress >= 0.80 ? 'cursor-pointer' : 'cursor-default'
+        progress >= 0.82 ? 'cursor-pointer' : 'cursor-default'
       }`}
     />
   );

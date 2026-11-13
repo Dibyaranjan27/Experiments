@@ -26,7 +26,8 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
   const viewBoxHalf = 130;
   const infoScale = 4.05;
 
-  const behindAngles = [45, 135, 225, 315];
+  // Corner petal openings (North, South, East, West)
+  const petalAngles = [270, 90, 0, 180];
 
   const primaryLeaves: Array<{
     quad: 'tr' | 'br' | 'bl' | 'tl';
@@ -60,16 +61,16 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
         </defs>
 
         <g className="leaf-pie-chart">
-          {/* Behind Leaves for N > 4 */}
+          {/* Flower Petals in corner openings for N > 4 (FULLY VISIBLE, NOT HIDDEN!) */}
           {count > 4 &&
             data.slice(4).map((leaf, i) => {
-              const bAngle = behindAngles[i % 4];
+              const pAngle = petalAngles[i % 4];
               const isActive = activeLeafId === leaf.id;
               const isAnyActive = activeLeafId !== null;
               const isDimmed = isAnyActive && !isActive;
 
-              const bScale = infoScale * 0.85 * (isActive ? 1.08 : isDimmed ? 0.92 : 1.0);
-              const bAlpha = isDimmed ? 0.35 : 1.0;
+              const pScale = infoScale * 0.94 * (isActive ? 1.08 : isDimmed ? 0.92 : 1.0);
+              const pAlpha = isDimmed ? 0.35 : 1.0;
 
               return (
                 <g
@@ -77,7 +78,7 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                   id={`leaf-${leaf.id}`}
                   className="cursor-pointer transition-all duration-300 ease-out"
                   style={{
-                    opacity: bAlpha,
+                    opacity: pAlpha,
                     filter: isActive ? 'url(#hover-glow)' : 'none'
                   }}
                   onMouseEnter={() => onHoverLeaf(leaf.id)}
@@ -86,8 +87,8 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                 >
                   <g
                     transform={`
-                      rotate(${bAngle - 45})
-                      scale(${bScale})
+                      rotate(${pAngle + 45})
+                      scale(${pScale})
                       translate(${-USER_INFO_CENTER.x}, ${-USER_INFO_CENTER.y})
                     `}
                   >
@@ -101,7 +102,7 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
               );
             })}
 
-          {/* Front 4 Infographic Leaves (Exact Vector Artwork) */}
+          {/* Core 4 Infographic Leaves */}
           {primaryLeaves.map(({ dataIndex, pathDef }) => {
             const leaf = data[dataIndex];
             if (!leaf) return null;

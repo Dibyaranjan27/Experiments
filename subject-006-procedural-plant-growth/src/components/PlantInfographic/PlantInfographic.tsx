@@ -172,9 +172,9 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
           >
             {leaf.title}
           </h3>
-          {pos.isBehind && (
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200">
-              Behind
+          {pos.isPetal && (
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+              Flower Petal
             </span>
           )}
         </div>
