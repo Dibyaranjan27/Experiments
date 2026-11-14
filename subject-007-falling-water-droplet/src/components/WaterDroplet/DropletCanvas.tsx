@@ -264,10 +264,10 @@ export const DropletCanvas: React.FC<DropletCanvasProps> = ({
               return (
                 <line
                   key={`spring-${i}`}
-                  x1={v.x + x}
-                  y1={v.y + y}
-                  x2={next.x + x}
-                  y2={next.y + y}
+                  x1={v.x}
+                  y1={v.y}
+                  x2={next.x}
+                  y2={next.y}
                   stroke="#38bdf8"
                   strokeWidth="1.2"
                   strokeDasharray="2 2"
@@ -281,8 +281,8 @@ export const DropletCanvas: React.FC<DropletCanvasProps> = ({
                 key={`spoke-${i}`}
                 x1={x}
                 y1={y}
-                x2={v.x + x}
-                y2={v.y + y}
+                x2={v.x}
+                y2={v.y}
                 stroke="#0284c7"
                 strokeWidth="0.8"
                 opacity={0.35}
@@ -293,8 +293,8 @@ export const DropletCanvas: React.FC<DropletCanvasProps> = ({
             {vertices.map((v, i) => (
               <circle
                 key={`vert-${i}`}
-                cx={v.x + x}
-                cy={v.y + y}
+                cx={v.x}
+                cy={v.y}
                 r={2.5}
                 fill="#38bdf8"
                 stroke="#0f172a"

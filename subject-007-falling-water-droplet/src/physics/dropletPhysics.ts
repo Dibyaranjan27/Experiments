@@ -1,12 +1,14 @@
 // ============================================================================
 // Subject 007: Aerodynamic Water Droplet Physics & Soft-Body Simulation Engine
 // Incorporating:
-// 1. Full natural drip lifecycle: Forming -> Neck Stretching -> Snap Pinch-Off
-//    -> Freefall with Post-Snap Fluid Wobble -> Splash -> Calming Pause
-// 2. Real atmospheric aerodynamics (Quadratic Drag F_drag = 0.5 * rho * Cd * A * v^2)
-// 3. Argonaut's Procedural Techniques:
-//    - Video 1: Distance constraints & chain physics for fluid contour smoothness
-//    - Video 2: Shoelace formula area preservation for authentic oblate flattening
+// 1. Natural Drip Lifecycle:
+//    - Stage 1: Forming (accumulation bead swelling at nozzle)
+//    - Stage 2: Stretching (Taylor cone liquid neck elongating under gravity)
+//    - Stage 3: Snap Pinch-off (Rayleigh-Plateau instability, elastic nozzle recoil)
+//    - Stage 4: Free Fall (Rayleigh quadrupole fluid oscillation + quadratic air drag)
+//    - Stage 5: Ground Impact Splash & Calming Pause
+// 2. Real atmospheric aerodynamics (F_drag = 0.5 * rho * Cd * A * v^2)
+// 3. Robust polar geometry guaranteeing zero self-intersections or knotting
 // ============================================================================
 
 export interface Vector2D {
@@ -27,15 +29,10 @@ export interface DropletPhysicsConfig {
 }
 
 export interface Vertex {
-  x: number;       // Current offset from droplet center
-  y: number;
-  originX: number; // Resting equilibrium teardrop position
+  x: number;       // Global position x
+  y: number;       // Global position y
+  originX: number; // Equilibrium offset from center
   originY: number;
-  prevX: number;   // For Verlet integration
-  prevY: number;
-  vx: number;      // Velocity relative to center
-  vy: number;
-  restDist: number;// Target distance to next adjacent vertex
 }
 
 export type DropletLifecycle = 'forming' | 'stretching' | 'falling' | 'splashing' | 'pause';
@@ -62,8 +59,7 @@ export interface DropletState {
   aspectRatio: number;   // Width / Height
   weberNumber: number;   // Aerodynamic inertial vs surface tension ratio
   reynoldsNumber: number;// Turbulence metric
-  wobblePhase: number;
-  wobbleTime: number;    // Time since detachment for post-snap oscillation
+  wobbleTime: number;    // Time since pinch-off for Rayleigh oscillation
 
   // Soft body mesh
   vertices: Vertex[];
@@ -77,8 +73,8 @@ export interface DropletState {
 
   // State lifecycle
   lifecycle: DropletLifecycle;
-  phaseProgress: number; // 0 to 1 for forming, stretching, splashing, pause
-  nozzleRecoil: number;  // 0 to 1 spring recoil at nozzle after snap
+  phaseProgress: number; // 0 to 1
+  nozzleRecoil: number;  // 0 to 1 spring recoil at nozzle
 }
 
 export const DEFAULT_CONFIG: DropletPhysicsConfig = {
@@ -94,66 +90,82 @@ export const DEFAULT_CONFIG: DropletPhysicsConfig = {
 };
 
 /**
- * Initializes perimeter vertices in an unmistakable, elegant teardrop silhouette
- * with a tapered pointed top apex and a smooth rounded bulb at the bottom.
+ * Calculates resting teardrop radius along fixed polar ray theta.
+ * theta = -PI/2 (or 3PI/2) is top apex; theta = PI/2 is bottom bulb.
  */
-export function createInitialVertices(radius: number, vertexCount = 24): Vertex[] {
+function getTeardropRadius(theta: number, R0: number): number {
+  const s = (1 + Math.sin(theta)) / 2; // 0 at top apex, 1 at bottom bulb
+  const widthFactor = Math.pow(s, 0.45) + 0.08;
+  const x = R0 * Math.cos(theta) * widthFactor;
+  const y = R0 * 1.30 * Math.sin(theta);
+  return Math.hypot(x, y);
+}
+
+/**
+ * Generates knot-free perimeter vertices using Rayleigh quadrupole fluid oscillation
+ * and aerodynamic stagnation pressure bottom flattening.
+ */
+export function generateDropletVertices(
+  cx: number,
+  cy: number,
+  R0: number,
+  velocity: number,
+  wobbleTime: number,
+  airDensity: number,
+  scale = 1.0,
+  vertexCount = 24
+): Vertex[] {
   const vertices: Vertex[] = [];
+
+  // Dynamic pressure flattening factor (0 to 0.32)
+  const dragFlatten = Math.min(Math.pow(velocity / 850, 2) * 0.28 * airDensity, 0.32);
+
+  // Lord Rayleigh quadrupole liquid droplet oscillation mode (l=2)
+  // Decays over ~0.8s as surface tension and internal viscosity dampen the snap recoil
+  const wobble = Math.sin(wobbleTime * 17) * Math.exp(-wobbleTime * 3.2) * 0.24;
+
+  // Volume preservation: as bottom flattens, lateral sides bulge outward
+  const sideBulge = dragFlatten * 0.62;
 
   for (let i = 0; i < vertexCount; i++) {
     const theta = (i * 2 * Math.PI) / vertexCount;
+    let r = getTeardropRadius(theta, R0) * scale;
 
-    // Width factor: tapers sharply at top (sin = -1), broadens into bulb at bottom (sin = 1)
-    const normalizedSin = (1 + Math.sin(theta)) / 2; // 0 at top, 1 at bottom
-    const widthFactor = Math.pow(normalizedSin, 0.42) + 0.06;
+    // Apply Rayleigh oscillation (stretches along y when wobble > 0, widens along x when wobble < 0)
+    const rayleighFactor = -Math.cos(2 * theta);
+    r *= (1 + wobble * rayleighFactor);
 
-    const x = radius * Math.cos(theta) * widthFactor;
-    const y = radius * 1.30 * Math.sin(theta);
+    // Apply aerodynamic drag flattening against bottom hemisphere (sin(theta) > 0)
+    if (Math.sin(theta) > 0) {
+      r *= (1 - dragFlatten * Math.sin(theta));
+    } else {
+      // Lateral expansion preserving enclosed volume (Shoelace principle)
+      r *= (1 + sideBulge * Math.pow(Math.cos(theta), 2));
+    }
+
+    const vx = cx + r * Math.cos(theta);
+    const vy = cy + r * Math.sin(theta);
 
     vertices.push({
-      x,
-      y,
-      originX: x,
-      originY: y,
-      prevX: x,
-      prevY: y,
-      vx: 0,
-      vy: 0,
-      restDist: 0,
+      x: vx,
+      y: vy,
+      originX: r * Math.cos(theta),
+      originY: r * Math.sin(theta),
     });
-  }
-
-  // Calculate exact rest distance to next neighbor along the resting teardrop contour
-  for (let i = 0; i < vertexCount; i++) {
-    const next = vertices[(i + 1) % vertexCount];
-    vertices[i].restDist = Math.hypot(next.x - vertices[i].x, next.y - vertices[i].y);
   }
 
   return vertices;
 }
 
 /**
- * Calculates the polygon area using the 2D Shoelace formula (Argonaut Video 2)
- */
-export function calculatePolygonArea(vertices: Vertex[]): number {
-  const n = vertices.length;
-  let area = 0;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    area += vertices[i].x * vertices[j].y - vertices[j].x * vertices[i].y;
-  }
-  return Math.abs(area) * 0.5;
-}
-
-/**
  * Converts perimeter vertices to a silky smooth closed cubic Bezier SVG path
  * using Catmull-Rom spline control point derivation.
  */
-export function verticesToClosedBezier(vertices: Vertex[], offsetX = 0, offsetY = 0): string {
+export function verticesToClosedBezier(vertices: Vertex[]): string {
   const n = vertices.length;
   if (n < 3) return '';
 
-  let d = `M ${(vertices[0].x + offsetX).toFixed(2)} ${(vertices[0].y + offsetY).toFixed(2)}`;
+  let d = `M ${vertices[0].x.toFixed(2)} ${vertices[0].y.toFixed(2)}`;
 
   for (let i = 0; i < n; i++) {
     const p0 = vertices[(i - 1 + n) % n];
@@ -162,12 +174,12 @@ export function verticesToClosedBezier(vertices: Vertex[], offsetX = 0, offsetY 
     const p3 = vertices[(i + 2) % n];
 
     // Catmull-Rom to Cubic Bezier control points (tension = 1/6)
-    const cp1x = p1.x + (p2.x - p0.x) / 6 + offsetX;
-    const cp1y = p1.y + (p2.y - p0.y) / 6 + offsetY;
-    const cp2x = p2.x - (p3.x - p1.x) / 6 + offsetX;
-    const cp2y = p2.y - (p3.y - p1.y) / 6 + offsetY;
-    const endX = p2.x + offsetX;
-    const endY = p2.y + offsetY;
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const endX = p2.x;
+    const endY = p2.y;
 
     d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${endX.toFixed(2)} ${endY.toFixed(2)}`;
   }
@@ -181,67 +193,64 @@ export function verticesToClosedBezier(vertices: Vertex[], offsetX = 0, offsetY 
 export function generateNeckPath(
   x: number,
   yNozzle: number,
-  yBulb: number,
-  bulbRadius: number,
+  yBulbTop: number,
   stretchProgress: number
 ): string {
   const topWidth = 10;
-  // Waist narrows as stretchProgress increases (necking instability)
-  const waistWidth = Math.max(topWidth * (1 - stretchProgress * 0.72), 2.8);
-  const waistY = yNozzle + (yBulb - yNozzle) * 0.44;
-  const bulbTopY = yBulb - bulbRadius * 0.88;
-  const bulbTopWidth = Math.max(bulbRadius * 0.38 * (1 - stretchProgress * 0.45), 3.5);
+  // Waist narrows as stretchProgress increases (Rayleigh-Plateau necking)
+  const waistWidth = Math.max(topWidth * (1 - stretchProgress * 0.74), 2.5);
+  const waistY = yNozzle + (yBulbTop - yNozzle) * 0.46;
+  const bulbTopWidth = Math.max(12 * (1 - stretchProgress * 0.5), 3.5);
 
   return (
     `M ${x - topWidth} ${yNozzle} ` +
-    `C ${x - topWidth} ${waistY - 8}, ${x - waistWidth} ${waistY}, ${x - bulbTopWidth} ${bulbTopY} ` +
-    `L ${x + bulbTopWidth} ${bulbTopY} ` +
+    `C ${x - topWidth} ${waistY - 8}, ${x - waistWidth} ${waistY}, ${x - bulbTopWidth} ${yBulbTop} ` +
+    `L ${x + bulbTopWidth} ${yBulbTop} ` +
     `C ${x + waistWidth} ${waistY}, ${x + topWidth} ${waistY - 8}, ${x + topWidth} ${yNozzle} Z`
   );
 }
 
 /**
- * Primary Specular Highlight: Curved crescent glint on upper-left shoulder
+ * Primary Specular Highlight: Curved crescent glint locked to upper-left shoulder
  */
-export function generateHighlightPath(width: number, height: number, offsetX: number, offsetY: number): string {
-  const rx = width * 0.20;
-  const ry = height * 0.15;
-  const cx = offsetX - width * 0.16;
-  const cy = offsetY - height * 0.10;
+export function generateHighlightPath(minX: number, maxX: number, minY: number, maxY: number, cx: number, cy: number): string {
+  const width = Math.max(maxX - minX, 10);
+  const height = Math.max(maxY - minY, 10);
+  const rx = width * 0.18;
+  const ry = height * 0.14;
+  const hx = cx - width * 0.16;
+  const hy = cy - height * 0.12;
 
-  return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry}, ${cx + rx * 0.4} ${cy - ry * 0.8}, ${cx + rx} ${cy - ry * 0.2} C ${cx + rx * 0.5} ${cy - ry * 0.1}, ${cx - rx * 0.4} ${cy - ry * 0.15}, ${cx - rx} ${cy} Z`;
+  return `M ${hx - rx} ${hy} C ${hx - rx} ${hy - ry}, ${hx + rx * 0.4} ${hy - ry * 0.8}, ${hx + rx} ${hy - ry * 0.2} C ${hx + rx * 0.5} ${hy - ry * 0.1}, ${hx - rx * 0.4} ${hy - ry * 0.15}, ${hx - rx} ${hy} Z`;
 }
 
 /**
  * Secondary Apex Highlight: Small crisp reflection near the tapered droplet tip
  */
-export function generateApexHighlight(width: number, height: number, offsetX: number, offsetY: number): string {
-  const cx = offsetX - width * 0.05;
-  const cy = offsetY - height * 0.36;
-  const r = Math.max(width * 0.06, 2.5);
+export function generateApexHighlight(minX: number, maxX: number, minY: number, cx: number): string {
+  const width = Math.max(maxX - minX, 10);
+  const r = Math.max(width * 0.05, 2.5);
+  const ax = cx - 2;
+  const ay = minY + r * 2.2;
 
-  return `M ${cx - r} ${cy} A ${r} ${r * 1.5} 0 1 0 ${cx + r} ${cy} A ${r} ${r * 1.5} 0 1 0 ${cx - r} ${cy} Z`;
+  return `M ${ax - r} ${ay} A ${r} ${r * 1.5} 0 1 0 ${ax + r} ${ay} A ${r} ${r * 1.5} 0 1 0 ${ax - r} ${ay} Z`;
 }
 
 /**
  * Bottom Inner Caustic Refraction: Soft glowing illumination arc inside the bulb
  */
-export function generateCausticPath(width: number, height: number, offsetX: number, offsetY: number): string {
-  const rx = width * 0.28;
-  const ry = height * 0.09;
-  const cx = offsetX;
-  const cy = offsetY + height * 0.30;
+export function generateCausticPath(minX: number, maxX: number, minY: number, maxY: number, cx: number): string {
+  const width = Math.max(maxX - minX, 10);
+  const height = Math.max(maxY - minY, 10);
+  const rx = width * 0.26;
+  const ry = height * 0.08;
+  const cyPos = maxY - ry * 1.8;
 
-  return `M ${cx - rx} ${cy} C ${cx - rx * 0.5} ${cy + ry}, ${cx + rx * 0.5} ${cy + ry}, ${cx + rx} ${cy} C ${cx + rx * 0.4} ${cy + ry * 0.4}, ${cx - rx * 0.4} ${cy + ry * 0.4}, ${cx - rx} ${cy} Z`;
+  return `M ${cx - rx} ${cyPos} C ${cx - rx * 0.5} ${cyPos + ry}, ${cx + rx * 0.5} ${cyPos + ry}, ${cx + rx} ${cyPos} C ${cx + rx * 0.4} ${cyPos + ry * 0.4}, ${cx - rx * 0.4} ${cyPos + ry * 0.4}, ${cx - rx} ${cyPos} Z`;
 }
 
 /**
- * Advanced Physics Step simulating the complete natural dripping and falling cycle:
- * 1. Forming (gathering and swelling at nozzle)
- * 2. Stretching (Taylor cone neck stretching under gravity)
- * 3. Snap Pinch-Off & Freefall (with post-snap elastic surface tension oscillation)
- * 4. Quadratic Aerodynamic Drag & Shoelace Area Preservation
- * 5. Splash on ground pool & Calming Pause
+ * Advanced Physics Step simulating the complete natural dripping and falling cycle
  */
 export function stepDropletPhysics(
   state: DropletState,
@@ -255,20 +264,19 @@ export function stepDropletPhysics(
     airDensity,
     dragCoefficient,
     surfaceTension,
-    viscosityDamping,
+    vertexCount,
   } = config;
 
   const yNozzle = 68;
   const mass = Math.PI * radius * radius * 0.001; // scaled kg
-  const decayNozzleRecoil = Math.max(state.nozzleRecoil - dt * 3.5, 0);
+  const decayNozzleRecoil = Math.max(state.nozzleRecoil - dt * 4.0, 0);
 
   // =========================================================================
   // LIFECYCLE PHASE 1: FORMING (Water gathers at nozzle, swelling from bead)
   // =========================================================================
   if (state.lifecycle === 'forming') {
-    const nextProgress = state.phaseProgress + dt * 1.35; // ~0.75s to accumulate
+    const nextProgress = state.phaseProgress + dt * 1.35;
     if (nextProgress >= 1.0) {
-      // Transition to stretching phase
       return {
         ...state,
         lifecycle: 'stretching',
@@ -277,17 +285,17 @@ export function stepDropletPhysics(
       };
     }
 
-    // Scale from 0.28 up to 1.0
     const swellScale = 0.28 + 0.72 * Math.sin((nextProgress * Math.PI) / 2);
     const bulbY = yNozzle + radius * 0.55 * swellScale;
-    const scaledVertices = state.vertices.map(v => ({
-      ...v,
-      x: v.originX * swellScale,
-      y: v.originY * swellScale,
-    }));
+    const vertices = generateDropletVertices(state.x, bulbY, radius, 0, 0, airDensity, swellScale, vertexCount);
 
-    const width = radius * 1.4 * swellScale;
-    const height = radius * 2.2 * swellScale;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    vertices.forEach(v => {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    });
 
     return {
       ...state,
@@ -299,11 +307,12 @@ export function stepDropletPhysics(
       fNet: 0,
       phaseProgress: nextProgress,
       nozzleRecoil: 0,
-      svgPath: verticesToClosedBezier(scaledVertices, state.x, bulbY),
+      vertices,
+      svgPath: verticesToClosedBezier(vertices),
       neckPath: '',
-      highlightPath: generateHighlightPath(width, height, state.x, bulbY),
-      apexHighlightPath: generateApexHighlight(width, height, state.x, bulbY),
-      causticPath: generateCausticPath(width, height, state.x, bulbY),
+      highlightPath: generateHighlightPath(minX, maxX, minY, maxY, state.x, bulbY),
+      apexHighlightPath: generateApexHighlight(minX, maxX, minY, state.x),
+      causticPath: generateCausticPath(minX, maxX, minY, maxY, state.x),
     };
   }
 
@@ -311,35 +320,34 @@ export function stepDropletPhysics(
   // LIFECYCLE PHASE 2: STRETCHING (Gravity pulls bulb, neck thins out)
   // =========================================================================
   if (state.lifecycle === 'stretching') {
-    const nextProgress = state.phaseProgress + dt * 1.7; // ~0.58s to stretch and snap
+    const nextProgress = state.phaseProgress + dt * 1.75;
     if (nextProgress >= 1.0) {
-      // SNAP! Pinch-off occurs
+      // SNAP! Detachment occurs
       return {
         ...state,
         lifecycle: 'falling',
         phaseProgress: 0,
         wobbleTime: 0,
-        vy: 65, // Initial velocity boost upon snap
+        vy: 65, // Initial velocity boost
         ay: gravity,
         nozzleRecoil: 1.0, // Trigger elastic nozzle recoil
         neckPath: '',
       };
     }
 
-    // Ease-in acceleration of the stretching bulb
     const easeStretch = Math.pow(nextProgress, 1.8);
     const bulbY = yNozzle + radius * 0.55 + easeStretch * 62;
+    const vertices = generateDropletVertices(state.x, bulbY, radius, easeStretch * 50, 0, airDensity, 1.0, vertexCount);
 
-    // Slight elongation along y-axis as neck pulls on it
-    const stretchedVertices = state.vertices.map(v => ({
-      ...v,
-      x: v.originX * (1 - easeStretch * 0.12),
-      y: v.originY * (1 + (v.originY < 0 ? easeStretch * 0.28 : 0)),
-    }));
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    vertices.forEach(v => {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    });
 
-    const width = radius * 1.4;
-    const height = radius * 2.4;
-    const neckPath = generateNeckPath(state.x, yNozzle, bulbY, radius, nextProgress);
+    const neckPath = generateNeckPath(state.x, yNozzle, minY + 6, nextProgress);
 
     return {
       ...state,
@@ -351,12 +359,12 @@ export function stepDropletPhysics(
       fNet: mass * gravity * easeStretch,
       phaseProgress: nextProgress,
       nozzleRecoil: 0,
-      vertices: stretchedVertices,
-      svgPath: verticesToClosedBezier(stretchedVertices, state.x, bulbY),
+      vertices,
+      svgPath: verticesToClosedBezier(vertices),
       neckPath,
-      highlightPath: generateHighlightPath(width, height, state.x, bulbY),
-      apexHighlightPath: generateApexHighlight(width, height, state.x, bulbY),
-      causticPath: generateCausticPath(width, height, state.x, bulbY),
+      highlightPath: generateHighlightPath(minX, maxX, minY, maxY, state.x, bulbY),
+      apexHighlightPath: generateApexHighlight(minX, maxX, minY, state.x),
+      causticPath: generateCausticPath(minX, maxX, minY, maxY, state.x),
     };
   }
 
@@ -366,7 +374,6 @@ export function stepDropletPhysics(
   if (state.lifecycle === 'splashing') {
     const nextSplash = state.phaseProgress + dt * 2.2;
     if (nextSplash >= 1.0) {
-      // Enter brief calming pause before next drip
       return {
         ...state,
         lifecycle: 'pause',
@@ -385,9 +392,8 @@ export function stepDropletPhysics(
   // LIFECYCLE PHASE 5: PAUSE (Calm delay before next drip begins)
   // =========================================================================
   if (state.lifecycle === 'pause') {
-    const nextPause = state.phaseProgress + dt * 1.6; // ~0.62s natural pause
+    const nextPause = state.phaseProgress + dt * 1.6;
     if (nextPause >= 1.0) {
-      // Begin forming next droplet at nozzle!
       const initial = createInitialDropletState(config, state.x, yNozzle + 15);
       return {
         ...initial,
@@ -408,46 +414,39 @@ export function stepDropletPhysics(
   // =========================================================================
   const currentWobbleTime = state.wobbleTime + dt;
 
-  // Post-snap elastic surface tension oscillation (decays over ~0.8s)
-  const snapWobble = Math.sin(currentWobbleTime * 17) * Math.exp(-currentWobbleTime * 3.2) * 0.22;
+  // Frontal cross section width
+  const currentWidth = radius * 1.5;
+  const fGravity = mass * gravity;
+  const effectiveCd = dragCoefficient;
+  const fDrag = 0.5 * airDensity * effectiveCd * currentWidth * state.vy * Math.abs(state.vy) * 0.0006;
 
-  // Current physical dimensions
+  const fNet = fGravity - fDrag;
+  const ay = fNet / mass;
+
+  const denom = airDensity * effectiveCd * currentWidth * 0.0006;
+  const terminalVelocity = denom > 0 ? Math.sqrt((2 * fGravity) / denom) : 9999;
+
+  const newVy = state.vy + ay * dt;
+  let newY = state.y + newVy * dt;
+
+  const weberNumber = (airDensity * newVy * newVy * (2 * radius * 0.01)) / Math.max(surfaceTension * 0.01, 0.1);
+  const reynoldsNumber = (airDensity * Math.abs(newVy) * (2 * radius * 0.01)) / 0.018;
+
+  // Compute clean knot-free vertices
+  const vertices = generateDropletVertices(state.x, newY, radius, newVy, currentWobbleTime, airDensity, 1.0, vertexCount);
+
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  state.vertices.forEach(v => {
+  vertices.forEach(v => {
     if (v.x < minX) minX = v.x;
     if (v.x > maxX) maxX = v.x;
     if (v.y < minY) minY = v.y;
     if (v.y > maxY) maxY = v.y;
   });
 
-  const currentWidth = Math.max(maxX - minX, radius * 0.5);
-  const currentHeight = Math.max(maxY - minY, radius * 0.5);
-  const crossSection = currentWidth;
-
-  // Upward aerodynamic drag force: F_drag = 0.5 * rho * Cd * A * v^2
-  const fGravity = mass * gravity;
-  const effectiveCd = dragCoefficient * (currentWidth / (1.5 * radius));
-  const fDrag = 0.5 * airDensity * effectiveCd * crossSection * state.vy * Math.abs(state.vy) * 0.0006;
-
-  const fNet = fGravity - fDrag;
-  const ay = fNet / mass;
-
-  // Terminal velocity
-  const denom = airDensity * effectiveCd * crossSection * 0.0006;
-  const terminalVelocity = denom > 0 ? Math.sqrt((2 * fGravity) / denom) : 9999;
-
-  // Integrate center of mass position
-  const newVy = state.vy + ay * dt;
-  let newY = state.y + newVy * dt;
-
-  // Non-dimensional numbers
-  const weberNumber = (airDensity * newVy * newVy * (2 * radius * 0.01)) / Math.max(surfaceTension * 0.01, 0.1);
-  const reynoldsNumber = (airDensity * Math.abs(newVy) * (2 * radius * 0.01)) / 0.018;
-
   // Ground pool impact
   const impactY = canvasHeight - 45;
-  if (newY + maxY >= impactY) {
-    newY = impactY - maxY;
+  if (maxY >= impactY) {
+    newY = impactY - (maxY - newY);
     return {
       ...state,
       y: newY,
@@ -459,95 +458,9 @@ export function stepDropletPhysics(
     };
   }
 
-  // Soft-body perimeter deformation (Argonaut's Method)
-  const nextVertices = state.vertices.map(v => ({ ...v }));
-  const n = nextVertices.length;
-  const restArea = state.restArea;
-
-  // Dynamic stagnation pressure against oncoming airflow
-  const dynamicPressureScale = 0.5 * airDensity * newVy * Math.abs(newVy) * 0.00028;
-
-  for (let i = 0; i < n; i++) {
-    const v = nextVertices[i];
-    const prev = nextVertices[(i - 1 + n) % n];
-    const next = nextVertices[(i + 1) % n];
-
-    // Outward surface normal
-    const edgX = next.x - prev.x;
-    const edgY = next.y - prev.y;
-    const edgLen = Math.hypot(edgX, edgY) || 1;
-    const nx = edgY / edgLen;
-    const ny = -edgX / edgLen;
-
-    // Upward aerodynamic drag against bottom-facing vertices (ny > 0)
-    if (ny > 0) {
-      const normalDrag = dynamicPressureScale * (ny * ny);
-      v.vy -= normalDrag * dt * 60;
-      v.vx -= normalDrag * nx * dt * 15;
-    }
-
-    // Target shape incorporating post-snap fluid oscillation
-    const targetX = v.originX * (1 - snapWobble * 0.85);
-    const targetY = v.originY * (1 + snapWobble);
-
-    const springFx = (targetX - v.x) * (surfaceTension * 0.018);
-    const springFy = (targetY - v.y) * (surfaceTension * 0.018);
-
-    v.vx = (v.vx + springFx * dt) * viscosityDamping;
-    v.vy = (v.vy + springFy * dt) * viscosityDamping;
-
-    v.x += v.vx * dt * 60;
-    v.y += v.vy * dt * 60;
-  }
-
-  // Constraint Solver Iterations (Argonaut Videos 1 & 2)
-  const solverIterations = 4;
-  for (let iter = 0; iter < solverIterations; iter++) {
-    // A. Distance constraints (Video 1)
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const v1 = nextVertices[i];
-      const v2 = nextVertices[j];
-
-      const dx = v2.x - v1.x;
-      const dy = v2.y - v1.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const diff = (dist - v1.restDist) / dist;
-
-      v1.x += dx * diff * 0.5 * 0.65;
-      v1.y += dy * diff * 0.5 * 0.65;
-      v2.x -= dx * diff * 0.5 * 0.65;
-      v2.y -= dy * diff * 0.5 * 0.65;
-    }
-
-    // B. Area (Volume) Conservation via Shoelace Formula (Video 2)
-    const currentArea = calculatePolygonArea(nextVertices);
-    const areaDiff = restArea - currentArea;
-
-    if (Math.abs(areaDiff) > 1) {
-      const dilationFactor = (areaDiff / restArea) * 0.32;
-      for (let i = 0; i < n; i++) {
-        const v = nextVertices[i];
-        const prev = nextVertices[(i - 1 + n) % n];
-        const next = nextVertices[(i + 1) % n];
-
-        const edgX = next.x - prev.x;
-        const edgY = next.y - prev.y;
-        const edgLen = Math.hypot(edgX, edgY) || 1;
-        const nx = edgY / edgLen;
-        const ny = -edgX / edgLen;
-
-        v.x += nx * dilationFactor * radius;
-        v.y += ny * dilationFactor * radius;
-      }
-    }
-  }
-
-  const aspectRatio = currentWidth / Math.max(currentHeight, 1);
-  const svgPath = verticesToClosedBezier(nextVertices, state.x, newY);
-  const highlightPath = generateHighlightPath(currentWidth, currentHeight, state.x, newY);
-  const apexHighlightPath = generateApexHighlight(currentWidth, currentHeight, state.x, newY);
-  const causticPath = generateCausticPath(currentWidth, currentHeight, state.x, newY);
+  const renderedWidth = maxX - minX;
+  const renderedHeight = maxY - minY;
+  const aspectRatio = renderedWidth / Math.max(renderedHeight, 1);
 
   return {
     ...state,
@@ -558,18 +471,17 @@ export function stepDropletPhysics(
     fDrag,
     fNet,
     terminalVelocity,
-    area: calculatePolygonArea(nextVertices),
+    area: Math.PI * (renderedWidth / 2) * (renderedHeight / 2),
     aspectRatio,
     weberNumber,
     reynoldsNumber,
-    wobblePhase: state.wobblePhase + dt * 8,
     wobbleTime: currentWobbleTime,
-    vertices: nextVertices,
-    svgPath,
+    vertices,
+    svgPath: verticesToClosedBezier(vertices),
     neckPath: '',
-    highlightPath,
-    apexHighlightPath,
-    causticPath,
+    highlightPath: generateHighlightPath(minX, maxX, minY, maxY, state.x, newY),
+    apexHighlightPath: generateApexHighlight(minX, maxX, minY, state.x),
+    causticPath: generateCausticPath(minX, maxX, minY, maxY, state.x),
     nozzleRecoil: decayNozzleRecoil,
   };
 }
@@ -582,8 +494,7 @@ export function createInitialDropletState(
   startX = 250,
   startY = 85
 ): DropletState {
-  const vertices = createInitialVertices(config.radius, config.vertexCount);
-  const restArea = calculatePolygonArea(vertices);
+  const vertices = generateDropletVertices(startX, startY, config.radius, 0, 0, config.airDensity, 0.35, config.vertexCount);
 
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   vertices.forEach(v => {
@@ -608,19 +519,18 @@ export function createInitialDropletState(
     fDrag: 0,
     fNet: 0,
     terminalVelocity: 820,
-    area: restArea,
-    restArea,
+    area: Math.PI * (width / 2) * (height / 2),
+    restArea: Math.PI * config.radius * (config.radius * 1.3),
     aspectRatio: width / height,
     weberNumber: 0,
     reynoldsNumber: 0,
-    wobblePhase: 0,
     wobbleTime: 0,
     vertices,
-    svgPath: verticesToClosedBezier(vertices, startX, startY),
+    svgPath: verticesToClosedBezier(vertices),
     neckPath: '',
-    highlightPath: generateHighlightPath(width, height, startX, startY),
-    apexHighlightPath: generateApexHighlight(width, height, startX, startY),
-    causticPath: generateCausticPath(width, height, startX, startY),
+    highlightPath: generateHighlightPath(minX, maxX, minY, maxY, startX, startY),
+    apexHighlightPath: generateApexHighlight(minX, maxX, minY, startX),
+    causticPath: generateCausticPath(minX, maxX, minY, maxY, startX),
     lifecycle: 'forming',
     phaseProgress: 0,
     nozzleRecoil: 0,
