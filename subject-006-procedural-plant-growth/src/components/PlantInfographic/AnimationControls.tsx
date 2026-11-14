@@ -29,7 +29,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
     { label: 'Mature Tree', progress: 0.32, icon: Trees },
     { label: 'Falling Sway', progress: 0.52, icon: Wind },
     { label: 'Clockwise Swirl', progress: 0.72, icon: Orbit },
-    { label: 'Flower Graphic', progress: 1.0, icon: Flower2 },
+    { label: 'Layered Graphic', progress: 1.0, icon: Flower2 },
   ];
 
   const presetCounts = [4, 5, 6, 8];
@@ -130,7 +130,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
                     : 'text-neutral-500 hover:text-neutral-900'
                 }`}
               >
-                {count} Leaves {count > 4 ? '(Corner Petals)' : ''}
+                {count} Leaves {count > 4 ? '(Layered)' : ''}
               </button>
             ))}
           </div>

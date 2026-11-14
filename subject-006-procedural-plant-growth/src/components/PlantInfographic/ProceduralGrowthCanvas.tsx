@@ -11,6 +11,20 @@ import {
   USER_TREE_LEAVES,
   USER_INFOGRAPHIC_LEAVES
 } from '../../utils/userSvgExtractor';
+import { INTERSTITIAL_LEAF_COLORS } from '../../utils/colorPalettes';
+
+// Symmetrical leaf path whose base starts at origin (0, -3) and tip points to (0, -105).
+// When rotated by 0° (North), 90° (East), 180° (South), 270° (West) around (centerX, centerGraphicY),
+// its inner 50% base and flanks are covered by the two front leaves, while its outer half emerges between them.
+const UNDER_LEAF_PATH =
+  "M 0 -105 C 18 -90, 28 -68, 26 -46 C 24 -24, 12 -8, 0 -3 C -12 -8, -24 -24, -26 -46 C -28 -68, -18 -90, 0 -105 Z";
+
+const UNDER_LEAF_GAPS = [
+  { slot: 'north', angle: 0, defaultColor: INTERSTITIAL_LEAF_COLORS[0].color },   // Between Top-Left and Top-Right
+  { slot: 'east',  angle: 90, defaultColor: INTERSTITIAL_LEAF_COLORS[1].color },  // Between Top-Right and Bottom-Right
+  { slot: 'south', angle: 180, defaultColor: INTERSTITIAL_LEAF_COLORS[2].color }, // Between Bottom-Right and Bottom-Left
+  { slot: 'west',  angle: 270, defaultColor: INTERSTITIAL_LEAF_COLORS[3].color }, // Between Bottom-Left and Top-Left
+];
 
 interface ProceduralGrowthCanvasProps {
   data: LeafData[];
@@ -88,15 +102,6 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
       }
     };
   }, [centerX, centerGraphicY, infoScale, data]);
-
-  // 4 corner petal angles for N > 4 (North, South, East, West)
-  const petalAngles = useMemo(() => [
-    Math.PI * 1.5, // North (top opening between TL and TR)
-    Math.PI * 0.5, // South (bottom opening between BL and BR)
-    0,             // East (right opening between TR and BR)
-    Math.PI        // West (left opening between TL and BL)
-  ], []);
-  const petalRadius = 88;
 
   // Initialize and build the master Anime.js v4 timeline
   useEffect(() => {
@@ -204,7 +209,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
             if (cand >= 0 && cand < (count - 4)) petalIdx = cand;
           }
 
-          const targetDockRadius = isPrimary ? 38 : (petalIdx >= 0 ? petalRadius : 22);
+          const targetDockRadius = isPrimary || petalIdx >= 0 ? 38 : 22;
           const currentRadius = props.startOrbitDist * (1 - vT) + targetDockRadius * vT;
 
           // Strictly clockwise rotation: positive delta angle
@@ -232,18 +237,22 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
               curScale = curScale * (1 - setT) + infoScale * setT;
               curRot = curRot * (1 - setT); // upright
             } else if (petalIdx >= 0) {
-              const pAngle = petalAngles[petalIdx % 4];
-              const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
-              const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
-
-              curX = curX * (1 - setT) + pTargetX * setT;
-              curY = curY * (1 - setT) + pTargetY * setT;
-              curScale = curScale * (1 - setT) + (infoScale * 0.94) * setT;
-              curRot = curRot * (1 - setT) + ((pAngle + Math.PI * 0.25) * (180 / Math.PI)) * setT;
+              const gap = UNDER_LEAF_GAPS[petalIdx % 4];
+              // Interstitial leaves dock directly into rosette center behind front leaves
+              curX = curX * (1 - setT) + centerX * setT;
+              curY = curY * (1 - setT) + centerGraphicY * setT;
+              curScale = curScale * (1 - setT) + infoScale * setT;
+              curRot = curRot * (1 - setT) + gap.angle * setT;
             } else {
               // Non-docked tree leaves dissolve
               curOpacity = curOpacity * (1 - setT);
               curScale = curScale * (1 - setT * 0.6);
+            }
+
+            // Smoothly dissolve the animated tree leaves during final settling
+            // so the pristine vector overlay takes over without double rendering
+            if (setT >= 0.7) {
+              curOpacity = curOpacity * (1 - (setT - 0.7) / 0.3);
             }
           }
         }
@@ -419,7 +428,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
     return () => {
       tl.pause();
     };
-  }, [branchPositions, centerX, groundY, centerGraphicY, infoTargets, petalAngles, count, treeScale, infoScale]);
+  }, [branchPositions, centerX, groundY, centerGraphicY, infoTargets, count, treeScale, infoScale]);
 
   // Synchronize scrubber / progress with Anime.js timeline
   useEffect(() => {
@@ -459,11 +468,7 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-full overflow-visible"
       >
-        <defs>
-          <filter id="leaf-glow" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.35" floodColor="#1e3a1e" />
-          </filter>
-        </defs>
+        <defs />
 
         {/* 1. BOTANICAL GROWTH STAGES (NO SOIL) */}
         <g id="botanical-growth-group">
@@ -538,96 +543,108 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
           ))}
         </g>
 
-        {/* 3. SETTLED INFOGRAPHIC & FLOWER PETALS OVERLAY (FOR CRISP HOVER/CLICK) */}
+        {/* 3. SETTLED INFOGRAPHIC & UNDER-LEAVES OVERLAY (FOR CRISP HOVER/CLICK) */}
         <g
           id="core-infographic-overlay"
           style={{ opacity: 0, transition: 'opacity 0.3s ease' }}
         >
-          {/* Flower Petals in corner openings for N > 4 (FULLY VISIBLE, NOT HIDDEN!) */}
-          {count > 4 &&
-            data.slice(4).map((leaf, i) => {
-              const pIdx = i % 4;
-              const pAngle = petalAngles[pIdx];
-              const pTargetX = centerX + Math.cos(pAngle) * petalRadius;
-              const pTargetY = centerGraphicY + Math.sin(pAngle) * petalRadius;
+          {/* ========================================================================= */}
+          {/* LAYER 1: UNDER-LAYER LEAVES (N > 4)                                       */}
+          {/* Positioned in gaps between front leaves, tucked 50% behind them           */}
+          {/* ========================================================================= */}
+          {count > 4 && (
+            <g id="under-leaves-layer">
+              {data.slice(4).map((leaf, i) => {
+                const gap = UNDER_LEAF_GAPS[i % 4];
+                const isActive = activeLeafId === leaf.id;
+                const isAnyActive = activeLeafId !== null;
+                const isDimmed = isAnyActive && !isActive;
+
+                const leafColor = leaf.color || gap.defaultColor;
+                const scaleVal = isActive ? 1.06 : isDimmed ? 0.94 : 1.0;
+                const leafAlpha = isDimmed ? 0.35 : 1.0;
+
+                return (
+                  <g
+                    key={leaf.id}
+                    ref={el => petalLeafRefs.current[i] = el}
+                    id={`under-leaf-${leaf.id}`}
+                    className="cursor-pointer transition-all duration-300 ease-out"
+                    style={{
+                      opacity: leafAlpha
+                    }}
+                    onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
+                    onMouseLeave={handleLeafMouseLeave}
+                    onClick={() => handleLeafClick(leaf)}
+                    transform={`translate(${centerX} ${centerGraphicY}) rotate(${gap.angle}) scale(${scaleVal})`}
+                  >
+                    <path
+                      d={UNDER_LEAF_PATH}
+                      fill={leafColor}
+                      stroke={isActive ? '#ffffff' : 'none'}
+                      strokeWidth={isActive ? 2 : 0}
+                      className="transition-all duration-300 ease-out"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* ========================================================================= */}
+          {/* LAYER 2: FRONT 4 PRIMARY LEAVES                                           */}
+          {/* Elevated above the under-leaves with a drop shadow cast onto them         */}
+          {/* ========================================================================= */}
+          <g
+            id="front-leaves-layer"
+            style={{
+              filter: count > 4 ? 'drop-shadow(0px 3.5px 5px rgba(5, 25, 10, 0.45))' : undefined
+            }}
+          >
+            {primaryQuadrants.map(({ dataIndex, pathDef }) => {
+              const leaf = data[dataIndex];
+              if (!leaf) return null;
 
               const isActive = activeLeafId === leaf.id;
               const isAnyActive = activeLeafId !== null;
               const isDimmed = isAnyActive && !isActive;
 
-              const pScale = infoScale * 0.94 * (isActive ? 1.08 : isDimmed ? 0.92 : 1.0);
-              const pAlpha = isDimmed ? 0.35 : 1.0;
+              const activeScale = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
+              const leafAlpha = isDimmed ? 0.35 : 1.0;
+
+              const relX = pathDef.bounds.cx - USER_INFO_CENTER.x;
+              const relY = pathDef.bounds.cy - USER_INFO_CENTER.y;
 
               return (
                 <g
                   key={leaf.id}
-                  ref={el => petalLeafRefs.current[i] = el}
-                  id={`petal-${leaf.id}`}
+                  ref={el => coreLeafRefs.current[leaf.id] = el}
+                  id={`core-leaf-${leaf.id}`}
                   className="cursor-pointer transition-all duration-300 ease-out"
                   style={{
-                    opacity: pAlpha,
-                    filter: isActive ? 'url(#leaf-glow)' : 'none'
+                    opacity: leafAlpha
                   }}
                   onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
                   onMouseLeave={handleLeafMouseLeave}
                   onClick={() => handleLeafClick(leaf)}
                   transform={`
-                    translate(${pTargetX} ${pTargetY})
-                    rotate(${(pAngle + Math.PI * 0.25) * (180 / Math.PI)})
-                    scale(${pScale})
+                    translate(${centerX} ${centerGraphicY})
+                    scale(${infoScale})
+                    ${isActive ? `translate(${relX} ${relY}) scale(${activeScale}) translate(${-relX} ${-relY})` : ''}
                     translate(${-USER_INFO_CENTER.x} ${-USER_INFO_CENTER.y})
                   `}
                 >
                   <path
-                    d={USER_INFOGRAPHIC_LEAVES.tr.d}
-                    fill={leaf.color || '#385846'}
+                    d={pathDef.d}
+                    fill={leaf.color || pathDef.fill}
+                    stroke={isActive ? '#ffffff' : 'none'}
+                    strokeWidth={isActive ? 1.5 / infoScale : 0}
+                    className="transition-all duration-300 ease-out"
                   />
                 </g>
               );
             })}
-
-          {/* 4 Core Infographic Leaves */}
-          {primaryQuadrants.map(({ dataIndex, pathDef }) => {
-            const leaf = data[dataIndex];
-            if (!leaf) return null;
-
-            const isActive = activeLeafId === leaf.id;
-            const isAnyActive = activeLeafId !== null;
-            const isDimmed = isAnyActive && !isActive;
-
-            const activeScale = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
-            const leafAlpha = isDimmed ? 0.35 : 1.0;
-
-            const relX = pathDef.bounds.cx - USER_INFO_CENTER.x;
-            const relY = pathDef.bounds.cy - USER_INFO_CENTER.y;
-
-            return (
-              <g
-                key={leaf.id}
-                ref={el => coreLeafRefs.current[leaf.id] = el}
-                id={`core-leaf-${leaf.id}`}
-                className="cursor-pointer transition-all duration-300 ease-out"
-                style={{
-                  opacity: leafAlpha,
-                  filter: isActive ? 'url(#leaf-glow)' : 'none'
-                }}
-                onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
-                onMouseLeave={handleLeafMouseLeave}
-                onClick={() => handleLeafClick(leaf)}
-                transform={`
-                  translate(${centerX} ${centerGraphicY})
-                  scale(${infoScale})
-                  ${isActive ? `translate(${relX} ${relY}) scale(${activeScale}) translate(${-relX} ${-relY})` : ''}
-                  translate(${-USER_INFO_CENTER.x} ${-USER_INFO_CENTER.y})
-                `}
-              >
-                <path
-                  d={pathDef.d}
-                  fill={leaf.color || pathDef.fill}
-                />
-              </g>
-            );
-          })}
+          </g>
         </g>
       </svg>
     </div>

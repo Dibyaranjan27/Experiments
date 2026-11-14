@@ -11,9 +11,9 @@ export function App() {
 
   const presets = [
     { id: 'reference', name: 'Reference (4 Leaves)', data: PRESET_4_LEAVES, count: 4 },
-    { id: 'elements', name: '5 Leaves (Corner Petal)', data: PRESET_5_LEAVES, count: 5 },
-    { id: 'pillars', name: '6 Leaves (Corner Petals)', data: PRESET_6_LEAVES, count: 6 },
-    { id: 'wellness', name: '8 Leaves (Flower Rosette)', data: PRESET_8_LEAVES, count: 8 },
+    { id: 'elements', name: '5 Leaves (Layered Under-Leaf)', data: PRESET_5_LEAVES, count: 5 },
+    { id: 'pillars', name: '6 Leaves (Layered Under-Leaves)', data: PRESET_6_LEAVES, count: 6 },
+    { id: 'wellness', name: '8 Leaves (Layered Rosette)', data: PRESET_8_LEAVES, count: 8 },
   ];
 
   const handleSelectPreset = (preset: typeof presets[0]) => {
@@ -60,7 +60,7 @@ export function App() {
                       : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  {p.count}L {p.count > 4 ? '(Flower)' : ''}
+                  {p.count}L {p.count > 4 ? '(Layered)' : ''}
                 </button>
               ))}
             </div>
@@ -177,7 +177,7 @@ export default function MyPage() {
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
                 <div>
-                  <strong className="text-neutral-900">Flower Infographic Settle (84% - 100%):</strong> 4 core leaves lock into your exact handcrafted clover, and for $N &gt; 4$, extra leaves blossom in the corner petal openings like an open flower (fully visible, not hidden!).
+                  <strong className="text-neutral-900">Layered Infographic Settle (84% - 100%):</strong> 4 core leaves lock into the clover, and for $N &gt; 4$, extra leaves tuck 50% behind them in the gaps with elevation shadows and contrasting colors.
                 </div>
               </li>
             </ul>
@@ -185,7 +185,7 @@ export default function MyPage() {
             <div className="mt-5 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/60 flex items-center gap-3 text-xs text-emerald-900">
               <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
-                Try toggling 5L, 6L, or 8L to see extra flower petals radiate in the corner openings!
+                Try toggling 5L, 6L, or 8L to see extra leaves tucked 50% behind the front leaves with soft elevation shadows!
               </span>
             </div>
           </div>

@@ -15,20 +15,21 @@ interface LeafPinwheelProps {
   opacity?: number;
 }
 
-// 4 Interstitial Gaps situated between adjacent primary leaves:
-// - North: between Top-Left (Empathy) and Top-Right (Innovation)
-// - East: between Top-Right (Innovation) and Bottom-Right (Personalization)
-// - South: between Bottom-Right (Personalization) and Bottom-Left (Prevention)
-// - West: between Bottom-Left (Prevention) and Top-Left (Empathy)
+// Symmetrical leaf geometry whose base starts at origin (0, -3) and tip points to (0, -105).
+// When rotated by 0° (North), 90° (East), 180° (South), 270° (West) around center (0, 0),
+// its inner 50% base and flanks are covered by the two front leaves, while its outer half emerges between them.
+const UNDER_LEAF_PATH =
+  "M 0 -105 C 18 -90, 28 -68, 26 -46 C 24 -24, 12 -8, 0 -3 C -12 -8, -24 -24, -26 -46 C -28 -68, -18 -90, 0 -105 Z";
+
 const INTERSTITIAL_GAPS: Array<{
   slot: 'north' | 'east' | 'south' | 'west';
-  rotationAngle: number; // Rotates TR base petal (-45°) to target gap
+  rotationAngle: number;
   defaultColor: string;
 }> = [
-  { slot: 'north', rotationAngle: -45, defaultColor: INTERSTITIAL_LEAF_COLORS[0].color }, // Points North (-90°)
-  { slot: 'east', rotationAngle: 45, defaultColor: INTERSTITIAL_LEAF_COLORS[1].color },   // Points East (0°)
-  { slot: 'south', rotationAngle: 135, defaultColor: INTERSTITIAL_LEAF_COLORS[2].color }, // Points South (90°)
-  { slot: 'west', rotationAngle: 225, defaultColor: INTERSTITIAL_LEAF_COLORS[3].color },  // Points West (180°)
+  { slot: 'north', rotationAngle: 0,   defaultColor: INTERSTITIAL_LEAF_COLORS[0].color }, // Between Top-Left and Top-Right
+  { slot: 'east',  rotationAngle: 90,  defaultColor: INTERSTITIAL_LEAF_COLORS[1].color }, // Between Top-Right and Bottom-Right
+  { slot: 'south', rotationAngle: 180, defaultColor: INTERSTITIAL_LEAF_COLORS[2].color }, // Between Bottom-Right and Bottom-Left
+  { slot: 'west',  rotationAngle: 270, defaultColor: INTERSTITIAL_LEAF_COLORS[3].color }, // Between Bottom-Left and Top-Left
 ];
 
 export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
@@ -68,17 +69,7 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
         viewBox={`-${viewBoxHalf} -${viewBoxHalf} ${viewBoxHalf * 2} ${viewBoxHalf * 2}`}
         className="w-full h-full overflow-visible"
       >
-        <defs>
-          {/* Elevation drop shadow cast by front leaves onto the under-layer leaves */}
-          <filter id="front-leaf-elevation-shadow" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="3.5" stdDeviation="4.2" floodColor="#071b0e" floodOpacity="0.48" />
-          </filter>
-
-          {/* Active / hover selection glow */}
-          <filter id="hover-glow" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="4" stdDeviation="6" floodOpacity="0.38" floodColor="#1e3a1e" />
-          </filter>
-        </defs>
+        <defs />
 
         <g className="leaf-pie-chart">
           {/* ========================================================================= */}
@@ -93,10 +84,9 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                 const isAnyActive = activeLeafId !== null;
                 const isDimmed = isAnyActive && !isActive;
 
-                // Under-leaves extend outward (~110% radius), showing their outer half while base stays tucked
-                const pScale = infoScale * 1.10 * (isActive ? 1.08 : isDimmed ? 0.94 : 1.0);
-                const pAlpha = isDimmed ? 0.35 : 1.0;
                 const leafColor = leaf.color || gap.defaultColor;
+                const scaleVal = isActive ? 1.06 : isDimmed ? 0.94 : 1.0;
+                const leafAlpha = isDimmed ? 0.35 : 1.0;
 
                 return (
                   <g
@@ -104,26 +94,20 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                     id={`leaf-${leaf.id}`}
                     className="cursor-pointer transition-all duration-300 ease-out"
                     style={{
-                      opacity: pAlpha,
-                      filter: isActive ? 'url(#hover-glow)' : 'none'
+                      opacity: leafAlpha
                     }}
                     onMouseEnter={() => onHoverLeaf(leaf.id)}
                     onMouseLeave={() => onHoverLeaf(null)}
                     onClick={() => onClickLeaf(leaf)}
+                    transform={`rotate(${gap.rotationAngle}) scale(${scaleVal})`}
                   >
-                    <g
-                      transform={`
-                        rotate(${gap.rotationAngle})
-                        scale(${pScale})
-                        translate(${-USER_INFO_CENTER.x}, ${-USER_INFO_CENTER.y})
-                      `}
-                    >
-                      <path
-                        d={USER_INFOGRAPHIC_LEAVES.tr.d}
-                        fill={leafColor}
-                        className="transition-transform duration-300 ease-out"
-                      />
-                    </g>
+                    <path
+                      d={UNDER_LEAF_PATH}
+                      fill={leafColor}
+                      stroke={isActive ? '#ffffff' : 'none'}
+                      strokeWidth={isActive ? 2 : 0}
+                      className="transition-all duration-300 ease-out"
+                    />
                   </g>
                 );
               })}
@@ -136,7 +120,9 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
           {/* ========================================================================= */}
           <g
             id="front-leaves-layer"
-            filter={count > 4 ? "url(#front-leaf-elevation-shadow)" : undefined}
+            style={{
+              filter: count > 4 ? 'drop-shadow(0px 3.5px 5px rgba(5, 25, 10, 0.45))' : undefined
+            }}
           >
             {primaryLeaves.map(({ dataIndex, pathDef }) => {
               const leaf = data[dataIndex];
@@ -158,8 +144,7 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                   id={`leaf-${leaf.id}`}
                   className="cursor-pointer transition-all duration-300 ease-out"
                   style={{
-                    opacity: leafOpacity,
-                    filter: isActive ? 'url(#hover-glow)' : 'none'
+                    opacity: leafOpacity
                   }}
                   onMouseEnter={() => onHoverLeaf(leaf.id)}
                   onMouseLeave={() => onHoverLeaf(null)}
@@ -175,7 +160,9 @@ export const LeafPinwheel: React.FC<LeafPinwheelProps> = ({
                     <path
                       d={pathDef.d}
                       fill={leaf.color || pathDef.fill}
-                      className="transition-transform duration-300 ease-out"
+                      stroke={isActive ? '#ffffff' : 'none'}
+                      strokeWidth={isActive ? 1.5 / infoScale : 0}
+                      className="transition-all duration-300 ease-out"
                     />
                   </g>
                 </g>
