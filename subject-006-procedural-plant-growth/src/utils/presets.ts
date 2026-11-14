@@ -38,58 +38,58 @@ export const PRESET_5_LEAVES: LeafData[] = [
     id: 'vital-renewal',
     title: 'Vital Renewal',
     description: 'Cyclical rest, deep nervous system recovery, and restorative wellness routines.',
-    color: '#385846',
-    accentColor: '#4f7860'
+    color: '#1B4332', // Deep Forest Pine (North gap: between Empathy #558D51 & Innovation #8FB78D)
+    accentColor: '#2d6a4f'
   }
 ];
 
 export const PRESET_6_LEAVES: LeafData[] = [
   ...PRESET_4_LEAVES,
   {
+    id: 'vital-renewal',
+    title: 'Vital Renewal',
+    description: 'Cyclical rest, deep nervous system recovery, and restorative wellness routines.',
+    color: '#1B4332', // Deep Forest Pine (North gap)
+    accentColor: '#2d6a4f'
+  },
+  {
     id: 'nurture',
     title: 'Continuous Nurture',
     description: 'Ongoing community support, preventative checkups, and sustained mental wellness.',
-    color: '#385846',
-    accentColor: '#4f7860'
-  },
-  {
-    id: 'elevation',
-    title: 'Autonomous Elevation',
-    description: 'Empowering individuals with long-term resilience, self-efficacy, and purposeful living.',
-    color: '#558D51',
-    accentColor: '#72b26d'
+    color: '#2D6A4F', // Rich Dark Emerald (East gap: between Innovation #8FB78D & Personalization #8CCD8B)
+    accentColor: '#40916c'
   }
 ];
 
 export const PRESET_8_LEAVES: LeafData[] = [
   ...PRESET_4_LEAVES,
   {
-    id: 'emotional-resonance',
-    title: 'Emotional Resilience',
-    description: 'Mastering affective shifts and cultivating emotional balance during adversity.',
-    color: '#385846',
-    accentColor: '#4f7860'
+    id: 'vital-renewal',
+    title: 'Vital Renewal',
+    description: 'Cyclical rest, deep nervous system recovery, and restorative wellness routines.',
+    color: '#1B4332', // North Gap: between Empathy #558D51 & Innovation #8FB78D
+    accentColor: '#2d6a4f'
   },
   {
-    id: 'intellectual-spark',
-    title: 'Intellectual Growth',
-    description: 'Stimulating neuroplasticity through lifelong curiosity, critical thinking, and reflection.',
-    color: '#558D51',
-    accentColor: '#72b26d'
+    id: 'nurture',
+    title: 'Continuous Nurture',
+    description: 'Ongoing community support, preventative checkups, and sustained mental wellness.',
+    color: '#2D6A4F', // East Gap: between Innovation #8FB78D & Personalization #8CCD8B
+    accentColor: '#40916c'
   },
   {
     id: 'environmental-zen',
     title: 'Environmental Zen',
     description: 'Creating biophilic, calming spaces that naturally mitigate sensory overload.',
-    color: '#8FB78D',
-    accentColor: '#a8d1a6'
+    color: '#7A8D54', // South Gap: between Personalization #8CCD8B & Prevention #385846
+    accentColor: '#95a76e'
   },
   {
     id: 'existential-purpose',
     title: 'Meaning & Purpose',
     description: 'Aligning intentional choices with deep values and enduring human connection.',
-    color: '#8CCD8B',
-    accentColor: '#a9e8a8'
+    color: '#52B788', // West Gap: between Prevention #385846 & Empathy #558D51
+    accentColor: '#74c69d'
   }
 ];
 

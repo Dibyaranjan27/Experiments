@@ -3,27 +3,56 @@
 export const REFERENCE_QUADRANT_PALETTE = [
   {
     name: 'Innovation (Top-Right)',
-    color: '#4e8656',
-    accentColor: '#6da976',
+    color: '#8FB78D',
+    accentColor: '#a8d1a6',
     textColor: '#1a3a1f'
   },
   {
     name: 'Personalization (Bottom-Right)',
-    color: '#82c982',
-    accentColor: '#a1dfa1',
+    color: '#8CCD8B',
+    accentColor: '#a9e8a8',
     textColor: '#1b4d24'
   },
   {
     name: 'Prevention (Bottom-Left)',
-    color: '#214732',
-    accentColor: '#326649',
+    color: '#385846',
+    accentColor: '#4f7860',
     textColor: '#0f291a'
   },
   {
     name: 'Empathy (Top-Left)',
-    color: '#3d7c43',
-    accentColor: '#539d5b',
+    color: '#558D51',
+    accentColor: '#72b26d',
     textColor: '#173f1c'
+  }
+];
+
+// Harmonic contrast colors for the 4 interstitial under-leaves (5 to 8)
+// Guaranteed to contrast strongly with both flanking primary leaves
+export const INTERSTITIAL_LEAF_COLORS = [
+  {
+    slot: 'north',
+    name: 'Deep Forest Pine (North)',
+    color: '#1B4332', // Contrasts with Top-Left (#558D51) and Top-Right (#8FB78D)
+    accentColor: '#2d6a4f'
+  },
+  {
+    slot: 'east',
+    name: 'Rich Dark Emerald (East)',
+    color: '#2D6A4F', // Contrasts with Top-Right (#8FB78D) and Bottom-Right (#8CCD8B)
+    accentColor: '#40916c'
+  },
+  {
+    slot: 'south',
+    name: 'Golden Olive Moss (South)',
+    color: '#7A8D54', // Contrasts with Bottom-Right (#8CCD8B) and Bottom-Left (#385846)
+    accentColor: '#95a76e'
+  },
+  {
+    slot: 'west',
+    name: 'Vibrant Mint Jade (West)',
+    color: '#52B788', // Contrasts with Bottom-Left (#385846) and Top-Left (#558D51)
+    accentColor: '#74c69d'
   }
 ];
 
