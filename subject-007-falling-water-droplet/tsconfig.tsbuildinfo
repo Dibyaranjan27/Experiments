@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.d.ts","./src/components/icons.tsx","./src/components/waterdroplet/dropletcanvas.tsx","./src/components/waterdroplet/dropletcontrols.tsx","./src/components/waterdroplet/physicstelemetry.tsx","./src/physics/dropletphysics.ts"],"version":"5.6.3"}
