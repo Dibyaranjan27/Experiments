@@ -50,12 +50,24 @@ export const PhysicsTelemetry: React.FC<PhysicsTelemetryProps> = ({ state, confi
           className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-medium ${
             lifecycle === 'falling'
               ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+              : lifecycle === 'stretching'
+              ? 'bg-sky-950 text-sky-400 border border-sky-800'
+              : lifecycle === 'forming'
+              ? 'bg-blue-950 text-blue-400 border border-blue-800'
               : lifecycle === 'splashing'
               ? 'bg-amber-950 text-amber-400 border border-amber-800'
-              : 'bg-cyan-950 text-cyan-400 border border-cyan-800'
+              : 'bg-slate-900 text-slate-400 border border-slate-700'
           }`}
         >
-          {lifecycle.toUpperCase()}
+          {lifecycle === 'forming'
+            ? '1. GATHERING BEAD'
+            : lifecycle === 'stretching'
+            ? '2. NECK PINCH-OFF'
+            : lifecycle === 'falling'
+            ? '3. FREE FALL (WOBBLE & DRAG)'
+            : lifecycle === 'splashing'
+            ? '4. IMPACT SPLASH'
+            : '5. NATURAL PAUSE'}
         </span>
       </div>
 

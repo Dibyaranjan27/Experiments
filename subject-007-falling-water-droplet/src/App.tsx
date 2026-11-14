@@ -70,8 +70,8 @@ export const App: React.FC = () => {
         // Step physics
         const nextState = stepDropletPhysics(current, currentConfig, dt, 700);
 
-        // If continuous is false and it just finished splash reset, pause it
-        if (!isContinuousRef.current && current.lifecycle === 'splashing' && nextState.lifecycle === 'falling' && nextState.y <= 90) {
+        // If continuous is false and it just finished splash, pause it
+        if (!isContinuousRef.current && current.lifecycle === 'splashing' && nextState.lifecycle === 'pause') {
           setIsPlaying(false);
         }
 
@@ -96,7 +96,12 @@ export const App: React.FC = () => {
 
   const handleTriggerDrop = useCallback(() => {
     const newState = createInitialDropletState(configRef.current);
-    setDropletState(newState);
+    // Begin immediately with stretching to provide instant drip satisfaction
+    setDropletState({
+      ...newState,
+      lifecycle: 'stretching',
+      phaseProgress: 0,
+    });
     setIsPlaying(true);
   }, []);
 
@@ -168,7 +173,7 @@ export const App: React.FC = () => {
               />
               <div className="mt-3 flex items-center justify-between w-full max-w-[500px] text-[11px] text-slate-500 font-mono px-2">
                 <span>Height: 2.0 m</span>
-                <span>Soft-Body: 16 Vertices</span>
+                <span>Soft-Body: 24 Nodes</span>
                 <span>Area Formula: Shoelace</span>
               </div>
             </div>
@@ -262,7 +267,7 @@ export const App: React.FC = () => {
                   </a>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  The droplet boundary is discretized into 16 perimeter vertices connected by resting distance constraints. 
+                  The droplet boundary is discretized into 24 perimeter vertices forming an iconic teardrop connected by resting distance constraints. 
                   When external forces act on individual nodes, an iterative projection satisfies distance constraints between neighbors, 
                   ensuring smooth organic fluid tension without polygon collapse.
                 </p>

@@ -43,13 +43,13 @@ export const DropletControls: React.FC<DropletControlsProps> = ({
       case 'earth':
         onChangeConfig({
           ...DEFAULT_CONFIG,
-          radius: 26,
+          radius: 46,
           gravity: 980,
           airDensity: 1.0,
           dragCoefficient: 0.47,
-          surfaceTension: 220,
+          surfaceTension: 240,
           showMeshOverlay: false,
-          showForceVectors: true,
+          showForceVectors: false,
         });
         break;
       case 'vacuum':
@@ -59,24 +59,26 @@ export const DropletControls: React.FC<DropletControlsProps> = ({
           dragCoefficient: 0.0,
           gravity: 980,
           showMeshOverlay: false,
+          showForceVectors: false,
         });
         break;
       case 'heavy-drag':
         onChangeConfig({
           ...config,
-          radius: 34,
+          radius: 54,
           airDensity: 2.2,
           dragCoefficient: 0.85,
-          surfaceTension: 130,
+          surfaceTension: 160,
           showMeshOverlay: false,
+          showForceVectors: false,
         });
         break;
       case 'argonaut':
         onChangeConfig({
           ...config,
-          radius: 28,
-          airDensity: 1.5,
-          surfaceTension: 160,
+          radius: 46,
+          airDensity: 1.4,
+          surfaceTension: 180,
           showMeshOverlay: true,
           showForceVectors: true,
         });
@@ -191,8 +193,8 @@ export const DropletControls: React.FC<DropletControlsProps> = ({
           </div>
           <input
             type="range"
-            min="15"
-            max="42"
+            min="28"
+            max="68"
             step="1"
             value={config.radius}
             onChange={e => update('radius', parseFloat(e.target.value))}
@@ -287,7 +289,7 @@ export const DropletControls: React.FC<DropletControlsProps> = ({
         </label>
 
         <label className="flex items-center justify-between text-xs cursor-pointer p-2 rounded-xl bg-slate-950/40 hover:bg-slate-950/80 transition-all">
-          <span className="text-slate-300">Argonaut Soft-Body Mesh (16 Vertices)</span>
+          <span className="text-slate-300">Argonaut Soft-Body Mesh (24 Nodes)</span>
           <input
             type="checkbox"
             checked={config.showMeshOverlay}
