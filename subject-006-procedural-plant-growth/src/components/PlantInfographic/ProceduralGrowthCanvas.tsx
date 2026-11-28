@@ -1,30 +1,45 @@
-import React, { useRef, useEffect, useMemo, useCallback } from 'react';
-import { createTimeline, spring } from 'animejs';
-import { LeafData } from './types';
+import React, { useCallback, useMemo } from 'react';
+import { LeafData, AnimationMode, ScaleCalibration } from './types';
 import {
-  USER_INFO_CENTER,
-  USER_TREE_BASE,
-  USER_STAGE_SPROUT,
-  USER_STAGE_SEEDLING,
-  USER_STAGE_YOUNG,
-  USER_TREE_TRUNK,
+  USER_5_LEAF_MODEL,
+  USER_8_LEAF_MODEL,
+  USER_EXPANDED_LEAF_MODEL,
   USER_TREE_LEAVES,
-  USER_INFOGRAPHIC_LEAVES
+  SvgPathDef
 } from '../../utils/userSvgExtractor';
-import { INTERSTITIAL_LEAF_COLORS } from '../../utils/colorPalettes';
+import {
+  STAGE_CENTER,
+  GROUND_Y,
+  REF_TREE_BASE,
+  REF_TREE_SCALE,
+  REF_TREE_BRANCHES,
+  REF_TREE_TAPER_FILLS,
+  refToStagePoint,
+  WATER_DROPLET_PATH,
+  WIND_STREAK_PATHS
+} from '../../utils/plantGrowthVectors';
 
-// Symmetrical leaf path whose base starts at origin (0, -3) and tip points to (0, -105).
-// When rotated by 0° (North), 90° (East), 180° (South), 270° (West) around (centerX, centerGraphicY),
-// its inner 50% base and flanks are covered by the two front leaves, while its outer half emerges between them.
-const UNDER_LEAF_PATH =
-  "M 0 -105 C 18 -90, 28 -68, 26 -46 C 24 -24, 12 -8, 0 -3 C -12 -8, -24 -24, -26 -46 C -28 -68, -18 -90, 0 -105 Z";
+// Elastic out-back easing for organic botanical unfurl
+function easeOutBack(t: number, overshoot = 1.25): number {
+  const c1 = overshoot;
+  const c3 = c1 + 1;
+  const clamped = Math.min(1.0, Math.max(0, t));
+  return 1 + c3 * Math.pow(clamped - 1, 3) + c1 * Math.pow(clamped - 1, 2);
+}
 
-const UNDER_LEAF_GAPS = [
-  { slot: 'north', angle: 0, defaultColor: INTERSTITIAL_LEAF_COLORS[0].color },   // Between Top-Left and Top-Right
-  { slot: 'east',  angle: 90, defaultColor: INTERSTITIAL_LEAF_COLORS[1].color },  // Between Top-Right and Bottom-Right
-  { slot: 'south', angle: 180, defaultColor: INTERSTITIAL_LEAF_COLORS[2].color }, // Between Bottom-Right and Bottom-Left
-  { slot: 'west',  angle: 270, defaultColor: INTERSTITIAL_LEAF_COLORS[3].color }, // Between Bottom-Left and Top-Left
-];
+function easeInOutCubic(t: number): number {
+  const x = Math.min(1.0, Math.max(0, t));
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+function easeInQuad(t: number): number {
+  const x = Math.min(1.0, Math.max(0, t));
+  return x * x;
+}
+
+function clamp01(v: number): number {
+  return Math.min(1.0, Math.max(0, v));
+}
 
 interface ProceduralGrowthCanvasProps {
   data: LeafData[];
@@ -35,6 +50,9 @@ interface ProceduralGrowthCanvasProps {
   onHoverLeaf: (id: string | null) => void;
   onClickLeaf: (leaf: LeafData) => void;
   onTimelineProgress?: (prog: number) => void;
+  animationMode?: AnimationMode;
+  dataDrivenSizing?: boolean;
+  calibration?: ScaleCalibration;
 }
 
 export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
@@ -44,420 +62,290 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
   height,
   activeLeafId,
   onHoverLeaf,
-  onClickLeaf
+  onClickLeaf,
+  animationMode = 'swirl',
+  dataDrivenSizing = false,
+  calibration = { minScale: 0.65, maxScale: 1.15 }
 }) => {
   const count = data.length;
   const centerX = width / 2;
-  const groundY = height * 0.88;
   const centerGraphicY = height / 2;
 
-  const treeScale = 2.45;
-  const infoScale = 4.05;
+  // Proportional scale calculation helper (if user enables dataDrivenSizing)
+  const getLeafScaleFactor = useCallback((leaf: LeafData | undefined): number => {
+    if (!dataDrivenSizing || !leaf || leaf.value === undefined) {
+      return 1.0;
+    }
+    const val = typeof leaf.value === 'number' ? leaf.value : parseFloat(leaf.value as unknown as string) || 50;
+    const pct = Math.max(0, Math.min(100, val)) / 100;
+    return calibration.minScale + pct * (calibration.maxScale - calibration.minScale);
+  }, [dataDrivenSizing, calibration.minScale, calibration.maxScale]);
 
-  // DOM node references for hardware-accelerated SVG updates
-  const sproutRef = useRef<SVGGElement | null>(null);
-  const seedlingRef = useRef<SVGGElement | null>(null);
-  const youngRef = useRef<SVGGElement | null>(null);
-  const trunkRef = useRef<SVGGElement | null>(null);
-  const treeLeafRefs = useRef<(SVGGElement | null)[]>([]);
-  const coreLeafRefs = useRef<Record<string, SVGGElement | null>>({});
-  const petalLeafRefs = useRef<(SVGGElement | null)[]>([]);
+  // =========================================================================
+  // MODEL SELECTION BASED ON LEAF COUNT
+  // - count === 5: USER_5_LEAF_MODEL (Cluster 9: 4 front + 5th East leaf)
+  // - count in [6, 8]: USER_8_LEAF_MODEL (Cluster 2: 4 front + up to 4 cardinal under-leaves)
+  // - count > 8: USER_EXPANDED_LEAF_MODEL (Cluster 10 & 11: 8 base + small outer accent leaves)
+  // - count <= 4: USER_8_LEAF_MODEL front leaves
+  // =========================================================================
 
-  // Anime.js v4 Timeline reference & DOM updater
-  const timelineRef = useRef<ReturnType<typeof createTimeline> | null>(null);
-  const applyDOMUpdatesRef = useRef<(() => void) | null>(null);
+  const modelConfig = useMemo(() => {
+    if (count === 5) {
+      const m = USER_5_LEAF_MODEL;
+      return {
+        type: '5-leaf' as const,
+        center: m.center,
+        baseScale: 4.15,
+        frontLeaves: [
+          { leaf: data[0], pathDef: m.leaves.tr, label: 'TR' },
+          { leaf: data[1], pathDef: m.leaves.br, label: 'BR' },
+          { leaf: data[2], pathDef: m.leaves.bl, label: 'BL' },
+          { leaf: data[3], pathDef: m.leaves.tl, label: 'TL' },
+        ],
+        underLeaves: [] as Array<{ leaf: LeafData; pathDef: SvgPathDef; label: string }>,
+        fifthLeaf: data[4] ? { leaf: data[4], pathDef: m.leaves.fifth, label: 'East' } : null,
+        smallOuterLeaves: [] as Array<{ leaf: LeafData; pathDef: SvgPathDef; label: string }>
+      };
+    }
 
-  // Precomputed branch positions on the tree for each of the 21 leaves
-  const branchPositions = useMemo(() => {
-    return USER_TREE_LEAVES.map(leaf => ({
-      x: centerX + (leaf.bounds.cx - USER_TREE_BASE.x) * treeScale,
-      y: groundY + (leaf.bounds.cy - USER_TREE_BASE.y) * treeScale,
-      cx: leaf.bounds.cx,
-      cy: leaf.bounds.cy
-    }));
-  }, [centerX, groundY, treeScale]);
+    if (count > 8) {
+      const m = USER_EXPANDED_LEAF_MODEL;
+      const smallOuterIndices = [0, 2, 4, 3, 5, 1, 6]; // NW, SE, NE, SSE, ENE, NNW, SW (max 15 leaves)
+      const smallOuterItems: Array<{ leaf: LeafData; pathDef: SvgPathDef; label: string }> = [];
 
-  // Target coordinates for the 4 core infographic leaves
-  const infoTargets = useMemo(() => {
-    return {
-      tr: {
-        x: centerX + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tr.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-        id: data[0]?.id || 'innovation'
-      },
-      br: {
-        x: centerX + (USER_INFOGRAPHIC_LEAVES.br.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.br.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-        id: data[1]?.id || 'personalization'
-      },
-      bl: {
-        x: centerX + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.bl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-        id: data[2]?.id || 'prevention'
-      },
-      tl: {
-        x: centerX + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cx - USER_INFO_CENTER.x) * infoScale,
-        y: centerGraphicY + (USER_INFOGRAPHIC_LEAVES.tl.bounds.cy - USER_INFO_CENTER.y) * infoScale,
-        id: data[3]?.id || 'empathy'
-      }
-    };
-  }, [centerX, centerGraphicY, infoScale, data]);
-
-  // Initialize and build the master Anime.js v4 timeline
-  useEffect(() => {
-    const totalDuration = 7500; // 7.5s natural & cinematic duration
-
-    // Animated proxy state objects
-    const stageStates = {
-      sprout: { opacity: 0, scale: 0 },
-      seedling: { opacity: 0, scale: 0 },
-      young: { opacity: 0, scale: 0 },
-      trunk: { opacity: 0, scale: 0, y: 0 }
-    };
-
-    // 21 animated leaf states
-    const leafStates = USER_TREE_LEAVES.map((_, i) => ({
-      x: branchPositions[i].x,
-      y: branchPositions[i].y,
-      rotate: 0,
-      scale: 0,
-      opacity: 0,
-      vortexT: 0,
-      settleT: 0
-    }));
-
-    // Precalculate swing parameters for organic falling leaf flutter
-    const leafSwingProps = USER_TREE_LEAVES.map((_, idx) => ({
-      amp1: 42 + (idx % 5) * 5,
-      amp2: -(38 + (idx % 4) * 6),
-      rot1: 36 + (idx % 3) * 4,
-      rot2: -(32 + (idx % 4) * 5),
-      startOrbitAngle: Math.atan2(branchPositions[idx].y + 120 - centerGraphicY, branchPositions[idx].x - centerX),
-      startOrbitDist: Math.hypot(branchPositions[idx].x - centerX, branchPositions[idx].y + 120 - centerGraphicY)
-    }));
-
-    // Mapping of 4 tree leaves to the core infographic quadrants
-    const primaryIndices = { tr: 1, br: 3, bl: 0, tl: 5 };
-
-    const applyDOMUpdates = () => {
-      // 1. Sprout
-      if (sproutRef.current) {
-        const s = stageStates.sprout;
-        sproutRef.current.setAttribute('opacity', String(s.opacity));
-        sproutRef.current.setAttribute(
-          'transform',
-          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-40.75 -277.6)`
-        );
-        sproutRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
-      }
-
-      // 2. Seedling
-      if (seedlingRef.current) {
-        const s = stageStates.seedling;
-        seedlingRef.current.setAttribute('opacity', String(s.opacity));
-        seedlingRef.current.setAttribute(
-          'transform',
-          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-71.7 -277.6)`
-        );
-        seedlingRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
-      }
-
-      // 3. Young Plant
-      if (youngRef.current) {
-        const s = stageStates.young;
-        youngRef.current.setAttribute('opacity', String(s.opacity));
-        youngRef.current.setAttribute(
-          'transform',
-          `translate(${centerX} ${groundY}) scale(${treeScale * s.scale}) translate(-108.95 -277.6)`
-        );
-        youngRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
-      }
-
-      // 4. Tree Trunk
-      if (trunkRef.current) {
-        const s = stageStates.trunk;
-        trunkRef.current.setAttribute('opacity', String(s.opacity));
-        trunkRef.current.setAttribute(
-          'transform',
-          `translate(${centerX} ${groundY + s.y}) scale(${treeScale * s.scale}) translate(-${USER_TREE_BASE.x} -${USER_TREE_BASE.y})`
-        );
-        trunkRef.current.style.display = s.opacity <= 0.005 ? 'none' : '';
-      }
-
-      // 5. 21 Tree Leaves
-      USER_TREE_LEAVES.forEach((_, idx) => {
-        const el = treeLeafRefs.current[idx];
-        if (!el) return;
-
-        const s = leafStates[idx];
-        const props = leafSwingProps[idx];
-
-        let curX = s.x;
-        let curY = s.y;
-        let curRot = s.rotate;
-        let curScale = s.scale;
-        let curOpacity = s.opacity;
-
-        // If in vortex swirl phase
-        if (s.vortexT > 0 && s.settleT < 1) {
-          const vT = s.vortexT;
-          const isPrimary = idx === primaryIndices.tr || idx === primaryIndices.br || idx === primaryIndices.bl || idx === primaryIndices.tl;
-
-          let petalIdx = -1;
-          if (!isPrimary && count > 4) {
-            const cand = idx - 8;
-            if (cand >= 0 && cand < (count - 4)) petalIdx = cand;
-          }
-
-          const targetDockRadius = isPrimary || petalIdx >= 0 ? 38 : 22;
-          const currentRadius = props.startOrbitDist * (1 - vT) + targetDockRadius * vT;
-
-          // Strictly clockwise rotation: positive delta angle
-          const currentAngle = props.startOrbitAngle + vT * (2.5 * Math.PI * 2);
-
-          const vortexX = centerX + Math.cos(currentAngle) * currentRadius;
-          const vortexY = centerGraphicY + Math.sin(currentAngle) * currentRadius;
-          const vortexRot = (currentAngle + Math.PI * 0.5) * (180 / Math.PI);
-
-          curX = curX * (1 - vT) + vortexX * vT;
-          curY = curY * (1 - vT) + vortexY * vT;
-          curRot = curRot * (1 - vT) + vortexRot * vT;
-
-          // Docking phase
-          if (s.settleT > 0) {
-            const setT = s.settleT;
-            if (isPrimary) {
-              let tQuad = infoTargets.tr;
-              if (idx === primaryIndices.br) tQuad = infoTargets.br;
-              else if (idx === primaryIndices.bl) tQuad = infoTargets.bl;
-              else if (idx === primaryIndices.tl) tQuad = infoTargets.tl;
-
-              curX = curX * (1 - setT) + tQuad.x * setT;
-              curY = curY * (1 - setT) + tQuad.y * setT;
-              curScale = curScale * (1 - setT) + infoScale * setT;
-              curRot = curRot * (1 - setT); // upright
-            } else if (petalIdx >= 0) {
-              const gap = UNDER_LEAF_GAPS[petalIdx % 4];
-              // Interstitial leaves dock directly into rosette center behind front leaves
-              curX = curX * (1 - setT) + centerX * setT;
-              curY = curY * (1 - setT) + centerGraphicY * setT;
-              curScale = curScale * (1 - setT) + infoScale * setT;
-              curRot = curRot * (1 - setT) + gap.angle * setT;
-            } else {
-              // Non-docked tree leaves dissolve
-              curOpacity = curOpacity * (1 - setT);
-              curScale = curScale * (1 - setT * 0.6);
-            }
-
-            // Smoothly dissolve the animated tree leaves during final settling
-            // so the pristine vector overlay takes over without double rendering
-            if (setT >= 0.7) {
-              curOpacity = curOpacity * (1 - (setT - 0.7) / 0.3);
-            }
-          }
+      for (let k = 8; k < count; k++) {
+        const outerIdx = smallOuterIndices[(k - 8) % smallOuterIndices.length];
+        const pathDef = m.smallOuter[outerIdx] || m.smallOuter[0];
+        if (data[k]) {
+          smallOuterItems.push({
+            leaf: data[k],
+            pathDef,
+            label: `Outer-${k - 7}`
+          });
         }
-
-        el.setAttribute('transform', `translate(${curX} ${curY}) rotate(${curRot}) scale(${curScale})`);
-        el.setAttribute('opacity', String(curOpacity));
-        el.style.display = curOpacity <= 0.005 ? 'none' : '';
-      });
-
-      // 6. Infographic Settled Overlays (for hover/click crispness at t >= 6.8s)
-      const isSettled = leafStates[0].settleT >= 0.85;
-      const coreGroup = document.getElementById('core-infographic-overlay');
-      if (coreGroup) {
-        coreGroup.style.opacity = isSettled ? '1' : '0';
-        coreGroup.style.pointerEvents = isSettled ? 'auto' : 'none';
       }
-    };
 
-    // Instantiate Anime.js v4 timeline
-    const tl = createTimeline({
-      duration: totalDuration,
-      autoplay: false,
-      onUpdate: () => {
-        applyDOMUpdates();
+      return {
+        type: 'expanded' as const,
+        center: m.center,
+        baseScale: 3.45,
+        frontLeaves: [
+          { leaf: data[0], pathDef: m.front.tr, label: 'TR' },
+          { leaf: data[1], pathDef: m.front.br, label: 'BR' },
+          { leaf: data[2], pathDef: m.front.bl, label: 'BL' },
+          { leaf: data[3], pathDef: m.front.tl, label: 'TL' },
+        ],
+        underLeaves: [
+          { leaf: data[4], pathDef: m.under[0].path, label: 'North' },
+          { leaf: data[5], pathDef: m.under[1].path, label: 'East' },
+          { leaf: data[6], pathDef: m.under[2].path, label: 'South' },
+          { leaf: data[7], pathDef: m.under[3].path, label: 'West' },
+        ].filter(item => item.leaf !== undefined),
+        fifthLeaf: null,
+        smallOuterLeaves: smallOuterItems
+      };
+    }
+
+    // Default: count <= 4 or count in [6, 8]
+    const m = USER_8_LEAF_MODEL;
+    const underCount = Math.max(0, count - 4);
+    // Cardinal order: North (0), South (2), East (1), West (3) for natural balance
+    const cardinalOrder = [0, 2, 1, 3];
+    const underItems: Array<{ leaf: LeafData; pathDef: SvgPathDef; label: string }> = [];
+
+    for (let i = 0; i < underCount; i++) {
+      const cardIdx = cardinalOrder[i % cardinalOrder.length];
+      const underDef = m.under[cardIdx];
+      const leaf = data[4 + i];
+      if (underDef && leaf) {
+        underItems.push({
+          leaf,
+          pathDef: underDef.path,
+          label: underDef.id
+        });
+      }
+    }
+
+    return {
+      type: '8-leaf' as const,
+      center: m.center,
+      baseScale: 4.10,
+      frontLeaves: [
+        { leaf: data[0], pathDef: m.front.tr, label: 'TR' },
+        { leaf: data[1], pathDef: m.front.br, label: 'BR' },
+        { leaf: data[2], pathDef: m.front.bl, label: 'BL' },
+        { leaf: data[3], pathDef: m.front.tl, label: 'TL' },
+      ].filter(item => item.leaf !== undefined),
+      underLeaves: underItems,
+      fifthLeaf: null,
+      smallOuterLeaves: [] as Array<{ leaf: LeafData; pathDef: SvgPathDef; label: string }>
+    };
+  }, [count, data]);
+
+  // =========================================================================
+  // UNIFIED 4-PHASE TIMELINE
+  // Full mode ('swirl'):
+  //   Phase 1 (0.00 - 0.14): Water droplet falls on flat brown ground
+  //   Phase 2 (0.14 - 0.54): Smooth SVG stem, branches & leaves grow
+  //   Phase 3 (0.54 - 0.78): Wind sweeps leaves to center & vanish; trunk/ground fade
+  //   Phase 4 (0.78 - 1.00): Reference infographic leaves bloom from center
+  // Quick mode ('bloom'): maps progress directly to Phase 4
+  // =========================================================================
+  const isFullSequence = animationMode === 'swirl';
+  const bloomProgress = isFullSequence
+    ? clamp01((progress - 0.76) / 0.24)
+    : progress;
+
+  // Phase 1: Ground, Droplet & Splash (only in full sequence)
+  // Ground & tree structure fade out at 0.50 -> 0.58 BEFORE leaves fall and swirl (0.58 -> 0.78)
+  const groundOpacity = isFullSequence
+    ? progress < 0.04
+      ? clamp01(progress / 0.04)
+      : progress > 0.50
+      ? clamp01(1 - (progress - 0.50) / 0.08)
+      : 1
+    : 0;
+
+  const dropletT = isFullSequence ? clamp01((progress - 0.01) / 0.09) : 0;
+  const dropletActive = isFullSequence && progress >= 0.01 && progress <= 0.105;
+  const dropletY = 24 + easeInQuad(dropletT) * (GROUND_Y - 12 - 24);
+  const dropletScaleX = dropletT > 0.85 ? 1 + (dropletT - 0.85) * 2.2 : 0.92;
+  const dropletScaleY = dropletT > 0.85 ? 1 - (dropletT - 0.85) * 1.8 : 1.15;
+  const dropletOpacity = dropletActive ? clamp01(progress / 0.03) * (dropletT > 0.92 ? (1 - dropletT) / 0.08 : 1) : 0;
+
+  const splashT = isFullSequence ? clamp01((progress - 0.095) / 0.055) : 0;
+  const splashActive = isFullSequence && progress >= 0.095 && progress <= 0.155;
+
+  // Phase 2 & 3: Trunk/Branch Fade Out (0.50 -> 0.58) BEFORE leaves fall and swirl
+  const treeStructureOpacity = isFullSequence
+    ? progress < 0.13
+      ? 0
+      : progress > 0.50
+      ? clamp01(1 - (progress - 0.50) / 0.08)
+      : 1
+    : 0;
+
+  // Phase 4: Central Bud Pulse & Dissolve (bloomProgress 0.0 -> 0.22)
+  let budScale = 0;
+  let budOpacity = 0;
+  if (bloomProgress > 0.001 && bloomProgress <= 0.10) {
+    const t = bloomProgress / 0.10;
+    budScale = t * 1.15;
+    budOpacity = t;
+  } else if (bloomProgress > 0.10 && bloomProgress <= 0.24) {
+    const t = (bloomProgress - 0.10) / 0.14;
+    budScale = 1.15 + t * 0.25;
+    budOpacity = 1 - t;
+  }
+
+  // Primary 4 Front Leaves Growth (bloomProgress 0.04 -> 0.44)
+  const frontGrowths = modelConfig.frontLeaves.map((_, idx) => {
+    const start = 0.04 + idx * 0.055;
+    const duration = 0.22;
+    const end = start + duration;
+
+    if (bloomProgress <= start) return { scale: 0, opacity: 0 };
+    if (bloomProgress >= end) return { scale: 1.0, opacity: 1.0 };
+
+    const t = (bloomProgress - start) / duration;
+    return {
+      scale: clamp01(easeOutBack(t, 1.2)),
+      opacity: clamp01(t * 1.6)
+    };
+  });
+
+  // 5th East Leaf Growth (bloomProgress 0.42 -> 0.74)
+  const fifthLeafGrowth = useMemo(() => {
+    if (!modelConfig.fifthLeaf) return { scale: 0, opacity: 0 };
+    const start = 0.42;
+    const duration = 0.30;
+    const end = start + duration;
+
+    if (bloomProgress <= start) return { scale: 0, opacity: 0 };
+    if (bloomProgress >= end) return { scale: 1.0, opacity: 1.0 };
+
+    const t = (bloomProgress - start) / duration;
+    return {
+      scale: clamp01(easeOutBack(t, 1.25)),
+      opacity: clamp01(t * 1.6)
+    };
+  }, [modelConfig.fifthLeaf, bloomProgress]);
+
+  // Under-Leaves Growth (bloomProgress 0.42 -> 0.78)
+  const underGrowths = modelConfig.underLeaves.map((_, i) => {
+    const start = 0.42 + i * 0.055;
+    const duration = 0.24;
+    const end = start + duration;
+
+    if (bloomProgress <= start) return { scale: 0, opacity: 0 };
+    if (bloomProgress >= end) return { scale: 1.0, opacity: 1.0 };
+
+    const t = (bloomProgress - start) / duration;
+    return {
+      scale: clamp01(easeOutBack(t, 1.25)),
+      opacity: clamp01(t * 1.6)
+    };
+  });
+
+  // Small Outer Leaves Growth (bloomProgress 0.60 -> 0.95)
+  const outerGrowths = modelConfig.smallOuterLeaves.map((_, k) => {
+    const start = 0.60 + k * 0.04;
+    const duration = 0.22;
+    const end = start + duration;
+
+    if (bloomProgress <= start) return { scale: 0, opacity: 0 };
+    if (bloomProgress >= end) return { scale: 1.0, opacity: 1.0 };
+
+    const t = (bloomProgress - start) / duration;
+    return {
+      scale: clamp01(easeOutBack(t, 1.3)),
+      opacity: clamp01(t * 1.6)
+    };
+  });
+
+  const isInteractive = bloomProgress >= 0.68;
+  const hasBackgroundLeaves =
+    modelConfig.underLeaves.length > 0 ||
+    modelConfig.fifthLeaf !== null ||
+    modelConfig.smallOuterLeaves.length > 0;
+
+  // Flatten all leaves to quickly find the active/hovered leaf for dynamic elevation
+  const allLeafItems = useMemo(() => {
+    const list: Array<{
+      leaf: LeafData;
+      pathDef: SvgPathDef;
+      growth: { scale: number; opacity: number };
+      isFront: boolean;
+    }> = [];
+
+    modelConfig.frontLeaves.forEach((item, idx) => {
+      if (item.leaf) {
+        list.push({ leaf: item.leaf, pathDef: item.pathDef, growth: frontGrowths[idx] || { scale: 1, opacity: 1 }, isFront: true });
       }
     });
 
-    // ========================================================
-    // PHASE 1: BOTANICAL GROWTH (0ms - 2400ms, NO SOIL)
-    // ========================================================
-
-    // Stage 1: Sprout emerges
-    tl.add(stageStates.sprout, {
-      opacity: [0, 1],
-      scale: [0.1, 1],
-      duration: 500,
-      ease: 'outBack'
-    }, 0);
-    tl.add(stageStates.sprout, {
-      opacity: 0,
-      duration: 350,
-      ease: 'inQuad'
-    }, 550);
-
-    // Stage 2: Seedling grows
-    tl.add(stageStates.seedling, {
-      opacity: [0, 1],
-      scale: [0.6, 1],
-      duration: 500,
-      ease: 'outQuad'
-    }, 500);
-    tl.add(stageStates.seedling, {
-      opacity: 0,
-      duration: 350,
-      ease: 'inQuad'
-    }, 1100);
-
-    // Stage 3: Young plant branches
-    tl.add(stageStates.young, {
-      opacity: [0, 1],
-      scale: [0.7, 1],
-      duration: 550,
-      ease: 'outQuad'
-    }, 1050);
-    tl.add(stageStates.young, {
-      opacity: 0,
-      duration: 350,
-      ease: 'inQuad'
-    }, 1650);
-
-    // Stage 4: Mature tree trunk strokes up
-    tl.add(stageStates.trunk, {
-      opacity: [0, 1],
-      scale: [0.8, 1],
-      duration: 650,
-      ease: 'outQuad'
-    }, 1550);
-
-    // 21 Mature tree leaves blossom with spring stagger
-    USER_TREE_LEAVES.forEach((_, idx) => {
-      tl.add(leafStates[idx], {
-        opacity: [0, 1],
-        scale: [0, treeScale],
-        duration: 650,
-        ease: spring({ mass: 0.8, stiffness: 130, damping: 11 })
-      }, 1700 + (idx % 6) * 40);
+    modelConfig.underLeaves.forEach((item, i) => {
+      if (item.leaf) {
+        list.push({ leaf: item.leaf, pathDef: item.pathDef, growth: underGrowths[i] || { scale: 1, opacity: 1 }, isFront: false });
+      }
     });
 
-    // ========================================================
-    // PHASE 2: TREE STANDING & FLUTTER (2400ms - 3000ms)
-    // ========================================================
-    USER_TREE_LEAVES.forEach((_, idx) => {
-      tl.add(leafStates[idx], {
-        rotate: idx % 2 === 0 ? 5 : -5,
-        duration: 550,
-        ease: 'inOutSine'
-      }, 2400);
+    if (modelConfig.fifthLeaf) {
+      list.push({ leaf: modelConfig.fifthLeaf.leaf, pathDef: modelConfig.fifthLeaf.pathDef, growth: fifthLeafGrowth, isFront: false });
+    }
+
+    modelConfig.smallOuterLeaves.forEach((item, k) => {
+      if (item.leaf) {
+        list.push({ leaf: item.leaf, pathDef: item.pathDef, growth: outerGrowths[k] || { scale: 1, opacity: 1 }, isFront: false });
+      }
     });
 
-    // ========================================================
-    // PHASE 3: DETACHMENT & FALLING LEAF SWAY (3000ms - 4800ms)
-    // ========================================================
+    return list;
+  }, [modelConfig, frontGrowths, underGrowths, fifthLeafGrowth, outerGrowths]);
 
-    // Trunk drops and dissolves away
-    tl.add(stageStates.trunk, {
-      y: 140,
-      opacity: 0,
-      duration: 900,
-      ease: 'inQuad'
-    }, 3000);
-
-    // 21 Leaves flutter and sway left-right like real falling leaves
-    USER_TREE_LEAVES.forEach((_, idx) => {
-      const p = leafSwingProps[idx];
-      const startT = 3000 + (idx % 7) * 45;
-
-      // Swing 1: sways right
-      tl.add(leafStates[idx], {
-        x: branchPositions[idx].x + p.amp1,
-        y: branchPositions[idx].y + 45,
-        rotate: p.rot1,
-        duration: 600,
-        ease: 'inOutSine'
-      }, startT);
-
-      // Swing 2: sways left
-      tl.add(leafStates[idx], {
-        x: branchPositions[idx].x + p.amp2,
-        y: branchPositions[idx].y + 95,
-        rotate: p.rot2,
-        duration: 650,
-        ease: 'inOutSine'
-      }, startT + 580);
-
-      // Swing 3: sways center-right
-      tl.add(leafStates[idx], {
-        x: branchPositions[idx].x + (p.amp1 * 0.4),
-        y: branchPositions[idx].y + 140,
-        rotate: p.rot1 * 0.4,
-        duration: 550,
-        ease: 'inOutSine'
-      }, startT + 1200);
-    });
-
-    // ========================================================
-    // PHASE 4: CLOCKWISE CIRCULAR SWIRLING VORTEX (4800ms - 6400ms)
-    // ========================================================
-    USER_TREE_LEAVES.forEach((_, idx) => {
-      tl.add(leafStates[idx], {
-        vortexT: 1,
-        duration: 1600,
-        ease: 'inOutCubic'
-      }, 4800);
-    });
-
-    // ========================================================
-    // PHASE 5: FLOWER / INFOGRAPHIC DOCKING (6400ms - 7500ms)
-    // ========================================================
-    USER_TREE_LEAVES.forEach((_, idx) => {
-      tl.add(leafStates[idx], {
-        settleT: 1,
-        duration: 1100,
-        ease: 'outBack'
-      }, 6400);
-    });
-
-    timelineRef.current = tl;
-    applyDOMUpdatesRef.current = applyDOMUpdates;
-
-    // Apply initial state
-    applyDOMUpdates();
-
-    return () => {
-      tl.pause();
-    };
-  }, [branchPositions, centerX, groundY, centerGraphicY, infoTargets, count, treeScale, infoScale]);
-
-  // Synchronize scrubber / progress with Anime.js timeline
-  useEffect(() => {
-    const tl = timelineRef.current;
-    if (!tl) return;
-    const seekTime = Math.min(Math.max(progress * tl.duration, 0), tl.duration);
-    tl.seek(seekTime);
-    applyDOMUpdatesRef.current?.();
-  }, [progress]);
-
-  // Primary quadrants configuration for the settled SVG overlay
-  const primaryQuadrants = useMemo(() => [
-    { quad: 'tr', dataIndex: 0, pathDef: USER_INFOGRAPHIC_LEAVES.tr },
-    { quad: 'br', dataIndex: 1, pathDef: USER_INFOGRAPHIC_LEAVES.br },
-    { quad: 'bl', dataIndex: 2, pathDef: USER_INFOGRAPHIC_LEAVES.bl },
-    { quad: 'tl', dataIndex: 3, pathDef: USER_INFOGRAPHIC_LEAVES.tl },
-  ], []);
-
-  const handleLeafMouseEnter = useCallback((id: string) => {
-    if (progress >= 0.85) onHoverLeaf(id);
-  }, [progress, onHoverLeaf]);
-
-  const handleLeafMouseLeave = useCallback(() => {
-    if (progress >= 0.85) onHoverLeaf(null);
-  }, [progress, onHoverLeaf]);
-
-  const handleLeafClick = useCallback((leaf: LeafData) => {
-    if (progress >= 0.85) onClickLeaf(leaf);
-  }, [progress, onClickLeaf]);
+  const activeLeafItem = isInteractive && activeLeafId
+    ? allLeafItems.find(item => item.leaf.id === activeLeafId)
+    : null;
 
   return (
     <div
@@ -468,184 +356,522 @@ export const ProceduralGrowthCanvas: React.FC<ProceduralGrowthCanvasProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-full overflow-visible"
       >
-        <defs />
+        <defs>
+          {/* Dual-layer elevation shadow for front 4 leaves */}
+          <filter id="front-leaves-elevation" x="-30%" y="-30%" width="160%" height="160%">
+            {/* Soft ambient diffusion */}
+            <feDropShadow dx="0" dy="2" stdDeviation="3.5" floodColor="#041a0d" floodOpacity="0.25" />
+            {/* Directional downward depth shadow */}
+            <feDropShadow dx="0" dy="6" stdDeviation="5.5" floodColor="#02140a" floodOpacity="0.40" />
+          </filter>
 
-        {/* 1. BOTANICAL GROWTH STAGES (NO SOIL) */}
-        <g id="botanical-growth-group">
-          {/* Sprout */}
-          <g ref={sproutRef} id="stage-sprout" style={{ opacity: 0 }}>
-            <path
-              d={USER_STAGE_SPROUT[0].d}
-              stroke="#76a759"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              fill="none"
+          {/* Elevated active leaf shadow and subtle glow */}
+          <filter id="active-leaf-elevation" x="-35%" y="-35%" width="170%" height="170%">
+            <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#02140a" floodOpacity="0.55" />
+            <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#10b981" floodOpacity="0.40" />
+          </filter>
+
+          {/* Black water droplet gradient */}
+          <linearGradient id="water-droplet-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#374151" />
+            <stop offset="55%" stopColor="#111827" />
+            <stop offset="100%" stopColor="#000000" />
+          </linearGradient>
+
+          {/* Upward reveal clip for tapered thick-to-thin trunk/branch fills */}
+          <clipPath id="tree-taper-clip">
+            {(() => {
+              const riseT = easeInOutCubic(clamp01((progress - 0.13) / 0.29));
+              const clipHeight = 265 * riseT;
+              return (
+                <rect
+                  x={0}
+                  y={GROUND_Y - clipHeight}
+                  width={width}
+                  height={clipHeight + 10}
+                />
+              );
+            })()}
+          </clipPath>
+        </defs>
+
+        {/* ========================================================================= */}
+        {/* PHASE 1: FLAT BROWN GROUND, BLACK WATER DROPLET & SPLASH RIPPLE           */}
+        {/* ========================================================================= */}
+        {isFullSequence && groundOpacity > 0.005 && (
+          <g id="phase1-ground-layer" opacity={groundOpacity} style={{ pointerEvents: 'none' }}>
+            {/* Flat brown ground bar matching leaves.svg (#573508) */}
+            <rect
+              x={STAGE_CENTER.x - 72}
+              y={GROUND_Y}
+              width={144}
+              height={6.5}
+              rx={3.25}
+              fill="#573508"
             />
-            <path d={USER_STAGE_SPROUT[1].d} fill="#488543" />
-          </g>
 
-          {/* Seedling */}
-          <g ref={seedlingRef} id="stage-seedling" style={{ opacity: 0 }}>
-            <path
-              d={USER_STAGE_SEEDLING[0].d}
-              stroke="#76a759"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              fill="none"
-            />
-            <path d={USER_STAGE_SEEDLING[1].d} fill="#488543" />
-            <path d={USER_STAGE_SEEDLING[2].d} fill="#488543" />
-          </g>
-
-          {/* Young Plant */}
-          <g ref={youngRef} id="stage-young" style={{ opacity: 0 }}>
-            <path
-              d={USER_STAGE_YOUNG[0].d}
-              stroke="#76a759"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              fill="none"
-            />
-            {USER_STAGE_YOUNG.slice(1).map(p => (
-              <path key={p.id} d={p.d} fill={p.fill} />
-            ))}
-          </g>
-
-          {/* Mature Tree Trunk & Limbs */}
-          <g ref={trunkRef} id="stage-tree-trunk" style={{ opacity: 0 }}>
-            {USER_TREE_TRUNK.map(p => (
-              <path
-                key={p.id}
-                d={p.d}
-                stroke="#8c5529"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-            ))}
-          </g>
-        </g>
-
-        {/* 2. 21 MATURE TREE LEAVES (ANIMATED BY ANIME.JS V4) */}
-        <g id="animated-tree-leaves-group">
-          {USER_TREE_LEAVES.map((leaf, idx) => (
-            <g
-              key={leaf.id}
-              ref={el => treeLeafRefs.current[idx] = el}
-              id={`tree-leaf-${idx}`}
-              style={{ opacity: 0 }}
-            >
-              <g transform={`translate(${-leaf.bounds.cx} ${-leaf.bounds.cy})`}>
-                <path d={leaf.d} fill={leaf.fill} />
+            {/* Splash ripple on droplet impact */}
+            {splashActive && (
+              <g opacity={1 - splashT}>
+                <ellipse
+                  cx={STAGE_CENTER.x}
+                  cy={GROUND_Y - 1}
+                  rx={6 + splashT * 26}
+                  ry={2 + splashT * 5}
+                  fill="none"
+                  stroke="#111827"
+                  strokeWidth={2 * (1 - splashT * 0.6)}
+                />
+                <circle
+                  cx={STAGE_CENTER.x - 10 - splashT * 12}
+                  cy={GROUND_Y - 4 - Math.sin(splashT * Math.PI) * 14}
+                  r={2.2 * (1 - splashT * 0.7)}
+                  fill="#111827"
+                />
+                <circle
+                  cx={STAGE_CENTER.x + 10 + splashT * 12}
+                  cy={GROUND_Y - 4 - Math.sin(splashT * Math.PI) * 14}
+                  r={2.2 * (1 - splashT * 0.7)}
+                  fill="#111827"
+                />
               </g>
-            </g>
-          ))}
-        </g>
+            )}
 
-        {/* 3. SETTLED INFOGRAPHIC & UNDER-LEAVES OVERLAY (FOR CRISP HOVER/CLICK) */}
-        <g
-          id="core-infographic-overlay"
-          style={{ opacity: 0, transition: 'opacity 0.3s ease' }}
-        >
-          {/* ========================================================================= */}
-          {/* LAYER 1: UNDER-LAYER LEAVES (N > 4)                                       */}
-          {/* Positioned in gaps between front leaves, tucked 50% behind them           */}
-          {/* ========================================================================= */}
-          {count > 4 && (
-            <g id="under-leaves-layer">
-              {data.slice(4).map((leaf, i) => {
-                const gap = UNDER_LEAF_GAPS[i % 4];
-                const isActive = activeLeafId === leaf.id;
-                const isAnyActive = activeLeafId !== null;
-                const isDimmed = isAnyActive && !isActive;
+            {/* Falling black water droplet */}
+            {dropletActive && dropletOpacity > 0.005 && (
+              <g
+                transform={`translate(${STAGE_CENTER.x} ${dropletY}) scale(${dropletScaleX}, ${dropletScaleY})`}
+                opacity={dropletOpacity}
+              >
+                <path d={WATER_DROPLET_PATH} fill="url(#water-droplet-grad)" />
+                <ellipse
+                  cx={-2.3}
+                  cy={3.2}
+                  rx={1.5}
+                  ry={2.8}
+                  fill="#ffffff"
+                  opacity={0.35}
+                  transform="rotate(-15 -2.3 3.2)"
+                />
+              </g>
+            )}
+          </g>
+        )}
 
-                const leafColor = leaf.color || gap.defaultColor;
-                const scaleVal = isActive ? 1.06 : isDimmed ? 0.94 : 1.0;
-                const leafAlpha = isDimmed ? 0.35 : 1.0;
-
-                return (
+        {/* ========================================================================= */}
+        {/* PHASE 2 & 3: REFERENCE TREE (THICK-TO-THIN) & WIND-SWEPT VORTEX TO CENTER */}
+        {/* ========================================================================= */}
+        {isFullSequence && progress >= 0.13 && progress <= 0.80 && (
+          <g id="phase2-3-plant-growth-layer" style={{ pointerEvents: 'none' }}>
+            {/* Tapered Trunk & Branches from leaves.svg */}
+            {treeStructureOpacity > 0.005 && (
+              <g opacity={treeStructureOpacity}>
+                {/* Thick-bottom-to-thin-top tapered fills clipped upward with trunk growth */}
+                <g clipPath="url(#tree-taper-clip)">
                   <g
-                    key={leaf.id}
-                    ref={el => petalLeafRefs.current[i] = el}
-                    id={`under-leaf-${leaf.id}`}
-                    className="cursor-pointer transition-all duration-300 ease-out"
-                    style={{
-                      opacity: leafAlpha
-                    }}
-                    onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
-                    onMouseLeave={handleLeafMouseLeave}
-                    onClick={() => handleLeafClick(leaf)}
-                    transform={`translate(${centerX} ${centerGraphicY}) rotate(${gap.angle}) scale(${scaleVal})`}
+                    transform={`translate(${STAGE_CENTER.x} ${GROUND_Y}) scale(${REF_TREE_SCALE}) translate(${-REF_TREE_BASE.x} ${-REF_TREE_BASE.y})`}
                   >
-                    <path
-                      d={UNDER_LEAF_PATH}
-                      fill={leafColor}
-                      stroke={isActive ? '#ffffff' : 'none'}
-                      strokeWidth={isActive ? 2 : 0}
-                      className="transition-all duration-300 ease-out"
-                    />
+                    {REF_TREE_TAPER_FILLS.map((fillDef) => (
+                      <path
+                        key={fillDef.id}
+                        d={fillDef.d}
+                        fill={fillDef.fill}
+                        transform={fillDef.transform}
+                      />
+                    ))}
                   </g>
-                );
-              })}
-            </g>
-          )}
+                </g>
 
-          {/* ========================================================================= */}
-          {/* LAYER 2: FRONT 4 PRIMARY LEAVES                                           */}
-          {/* Elevated above the under-leaves with a drop shadow cast onto them         */}
-          {/* ========================================================================= */}
+                {/* Main trunk & branches drawing smoothly from trunk junction to tip */}
+                <g
+                  transform={`translate(${STAGE_CENTER.x} ${GROUND_Y}) scale(${REF_TREE_SCALE}) translate(${-REF_TREE_BASE.x} ${-REF_TREE_BASE.y})`}
+                >
+                  {REF_TREE_BRANCHES.map((branch) => {
+                    const drawT = easeInOutCubic(
+                      clamp01((progress - branch.startT) / (branch.endT - branch.startT))
+                    );
+                    if (drawT <= 0.001) return null;
+                    return (
+                      <path
+                        key={branch.id}
+                        d={branch.d}
+                        fill="none"
+                        stroke={branch.stroke}
+                        strokeWidth={branch.strokeWidth}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pathLength={100}
+                        strokeDasharray={100}
+                        strokeDashoffset={100 * (1 - drawT)}
+                      />
+                    );
+                  })}
+                </g>
+              </g>
+            )}
+
+            {/* Subtle Wind Streaks sweeping inward during Phase 3 (after branches disappear) */}
+            {progress >= 0.56 && progress <= 0.78 && (
+              <g>
+                {WIND_STREAK_PATHS.map((streak) => {
+                  const wt = clamp01((progress - streak.startT) / (streak.endT - streak.startT));
+                  if (wt <= 0.001 || wt >= 0.999) return null;
+                  const fade = Math.sin(wt * Math.PI);
+                  return (
+                    <path
+                      key={streak.id}
+                      d={streak.d}
+                      fill="none"
+                      stroke="#6ee7b7"
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
+                      opacity={fade * 0.45}
+                      pathLength={100}
+                      strokeDasharray="34 100"
+                      strokeDashoffset={100 * (1 - wt * 1.15)}
+                    />
+                  );
+                })}
+              </g>
+            )}
+
+            {/* 21 Reference Tree Leaves (path51-path71): Unfurl at exact leaves.svg spots, then swirl to center */}
+            {USER_TREE_LEAVES.map((leafDef, idx) => {
+              // Stagger bottom-to-top based on leaves.svg y position (244 at bottom -> 188 at top)
+              const heightNorm = clamp01((246 - leafDef.bounds.cy) / 60);
+              const unfurlStart = 0.21 + heightNorm * 0.21;
+              const unfurlEnd = unfurlStart + 0.09;
+              const unfurlT = clamp01((progress - unfurlStart) / (unfurlEnd - unfurlStart));
+              if (unfurlT <= 0.001) return null;
+
+              const unfurlScale = clamp01(easeOutBack(unfurlT, 1.25));
+              const windStart = 0.58 + (idx % 5) * 0.006;
+              const windDuration = 0.155;
+              const windT = clamp01((progress - windStart) / windDuration);
+
+              // Subtle gentle breeze sway once unfurled before detaching
+              const swayAngle =
+                progress > unfurlEnd && windT === 0
+                  ? Math.sin(progress * 26 + idx * 0.8) * 3.5
+                  : 0;
+
+              // Stage coordinates of this leaf's centroid
+              const stagePt = refToStagePoint(leafDef.bounds.cx, leafDef.bounds.cy);
+              // Converge to exact STAGE_CENTER (160, 160) by windT = 0.85, then vanish at center
+              const travelT = clamp01(windT / 0.85);
+              const easedWind = easeInOutCubic(travelT);
+              const dx = stagePt.x - STAGE_CENTER.x;
+              const dy = stagePt.y - STAGE_CENTER.y;
+              const startRadius = Math.hypot(dx, dy);
+              const startAngle = Math.atan2(dy, dx);
+
+              const spiralTurns = 0.85 + (idx % 4) * 0.12;
+              const currentRadius = startRadius * (1 - easedWind);
+              const currentTheta = startAngle + easedWind * spiralTurns * Math.PI * 2;
+              const gustArc = Math.sin(travelT * Math.PI);
+              const gustOffsetX = (idx % 2 === 0 ? 1 : -1) * 16 * gustArc;
+              const gustOffsetY = -10 * gustArc;
+
+              const targetCenterX =
+                windT > 0
+                  ? STAGE_CENTER.x + Math.cos(currentTheta) * currentRadius + gustOffsetX
+                  : stagePt.x;
+              const targetCenterY =
+                windT > 0
+                  ? STAGE_CENTER.y + Math.sin(currentTheta) * currentRadius + gustOffsetY
+                  : stagePt.y;
+
+              const rot = swayAngle + easedWind * 400;
+              const vanishScale = windT > 0.80 ? clamp01(1 - (windT - 0.80) / 0.20) : 1;
+              const finalScale = REF_TREE_SCALE * unfurlScale * vanishScale;
+              const leafOpacity = windT > 0.85 ? clamp01(1 - (windT - 0.85) / 0.15) : clamp01(unfurlT * 2);
+
+              if (leafOpacity <= 0.005 || finalScale <= 0.005) return null;
+
+              return (
+                <g
+                  key={leafDef.id}
+                  transform={`translate(${targetCenterX} ${targetCenterY}) rotate(${rot}) scale(${finalScale}) translate(${-leafDef.bounds.cx} ${-leafDef.bounds.cy})`}
+                  opacity={leafOpacity}
+                >
+                  <path d={leafDef.d} fill={leafDef.fill} />
+                </g>
+              );
+            })}
+          </g>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PHASE 4: CENTRAL BOTANICAL BUD                                            */}
+        {/* ========================================================================= */}
+        {budOpacity > 0.01 && (
           <g
-            id="front-leaves-layer"
-            style={{
-              filter: count > 4 ? 'drop-shadow(0px 3.5px 5px rgba(5, 25, 10, 0.45))' : undefined
-            }}
+            id="bloom-bud"
+            transform={`translate(${centerX} ${centerGraphicY}) scale(${budScale})`}
+            opacity={budOpacity}
+            style={{ pointerEvents: 'none' }}
           >
-            {primaryQuadrants.map(({ dataIndex, pathDef }) => {
-              const leaf = data[dataIndex];
-              if (!leaf) return null;
+            <circle r="18" fill="#a3e635" opacity="0.35" filter="blur(3px)" />
+            <circle r="11" fill="#1b4332" />
+            <circle r="7" fill="#52b788" />
+            <circle r="3" fill="#fef08a" />
+          </g>
+        )}
 
-              const isActive = activeLeafId === leaf.id;
-              const isAnyActive = activeLeafId !== null;
-              const isDimmed = isAnyActive && !isActive;
+        {/* ========================================================================= */}
+        {/* 2. LAYER 1: UNDER-LEAVES                                                  */}
+        {/* ========================================================================= */}
+        {modelConfig.underLeaves.length > 0 && (
+          <g id="under-leaves-layer">
+            {modelConfig.underLeaves.map((item, i) => {
+              const { leaf, pathDef } = item;
+              const growth = underGrowths[i] || { scale: 1, opacity: 1 };
+              if (growth.opacity <= 0.005) return null;
 
-              const activeScale = isActive ? 1.07 : isDimmed ? 0.94 : 1.0;
-              const leafAlpha = isDimmed ? 0.35 : 1.0;
+              const isCurrentActive = activeLeafId === leaf.id;
+              const isDimmed = activeLeafId !== null && !isCurrentActive;
+              // If currently active, hidden in base layer because rendered in elevated top layer
+              const finalAlpha = isCurrentActive ? 0 : isDimmed ? 0.35 : growth.opacity;
 
-              const relX = pathDef.bounds.cx - USER_INFO_CENTER.x;
-              const relY = pathDef.bounds.cy - USER_INFO_CENTER.y;
+              const dynamicFactor = getLeafScaleFactor(leaf);
+              const totalScale =
+                modelConfig.baseScale *
+                growth.scale *
+                (dataDrivenSizing ? dynamicFactor : 1.0);
 
               return (
                 <g
                   key={leaf.id}
-                  ref={el => coreLeafRefs.current[leaf.id] = el}
-                  id={`core-leaf-${leaf.id}`}
-                  className="cursor-pointer transition-all duration-300 ease-out"
+                  id={`under-leaf-${leaf.id}`}
+                  className="cursor-pointer transition-opacity duration-200"
                   style={{
-                    opacity: leafAlpha
+                    opacity: finalAlpha,
+                    pointerEvents: isInteractive ? 'auto' : 'none'
                   }}
-                  onMouseEnter={() => handleLeafMouseEnter(leaf.id)}
-                  onMouseLeave={handleLeafMouseLeave}
-                  onClick={() => handleLeafClick(leaf)}
+                  onMouseEnter={() => isInteractive && onHoverLeaf(leaf.id)}
+                  onMouseLeave={() => isInteractive && onHoverLeaf(null)}
+                  onClick={() => isInteractive && onClickLeaf(leaf)}
                   transform={`
                     translate(${centerX} ${centerGraphicY})
-                    scale(${infoScale})
-                    ${isActive ? `translate(${relX} ${relY}) scale(${activeScale}) translate(${-relX} ${-relY})` : ''}
-                    translate(${-USER_INFO_CENTER.x} ${-USER_INFO_CENTER.y})
+                    scale(${totalScale})
+                    translate(${-modelConfig.center.x} ${-modelConfig.center.y})
                   `}
                 >
                   <path
                     d={pathDef.d}
                     fill={leaf.color || pathDef.fill}
-                    stroke={isActive ? '#ffffff' : 'none'}
-                    strokeWidth={isActive ? 1.5 / infoScale : 0}
-                    className="transition-all duration-300 ease-out"
+                    className="transition-colors duration-200"
                   />
                 </g>
               );
             })}
           </g>
+        )}
+
+        {/* 5th East Leaf (Model 5) */}
+        {modelConfig.fifthLeaf && (
+          <g id="fifth-leaf-layer">
+            {(() => {
+              const { leaf, pathDef } = modelConfig.fifthLeaf;
+              const growth = fifthLeafGrowth;
+              if (growth.opacity <= 0.005) return null;
+
+              const isCurrentActive = activeLeafId === leaf.id;
+              const isDimmed = activeLeafId !== null && !isCurrentActive;
+              const finalAlpha = isCurrentActive ? 0 : isDimmed ? 0.35 : growth.opacity;
+
+              const dynamicFactor = getLeafScaleFactor(leaf);
+              const totalScale =
+                modelConfig.baseScale *
+                growth.scale *
+                (dataDrivenSizing ? dynamicFactor : 1.0);
+
+              return (
+                <g
+                  key={leaf.id}
+                  id={`fifth-leaf-${leaf.id}`}
+                  className="cursor-pointer transition-opacity duration-200"
+                  style={{
+                    opacity: finalAlpha,
+                    pointerEvents: isInteractive ? 'auto' : 'none'
+                  }}
+                  onMouseEnter={() => isInteractive && onHoverLeaf(leaf.id)}
+                  onMouseLeave={() => isInteractive && onHoverLeaf(null)}
+                  onClick={() => isInteractive && onClickLeaf(leaf)}
+                  transform={`
+                    translate(${centerX} ${centerGraphicY})
+                    scale(${totalScale})
+                    translate(${-modelConfig.center.x} ${-modelConfig.center.y})
+                  `}
+                >
+                  <path
+                    d={pathDef.d}
+                    fill={leaf.color || pathDef.fill}
+                    className="transition-colors duration-200"
+                  />
+                </g>
+              );
+            })()}
+          </g>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 3. LAYER 2: SMALL OUTER ACCENT LEAVES                                     */}
+        {/* ========================================================================= */}
+        {modelConfig.smallOuterLeaves.length > 0 && (
+          <g id="small-outer-leaves-layer">
+            {modelConfig.smallOuterLeaves.map((item, k) => {
+              const { leaf, pathDef } = item;
+              const growth = outerGrowths[k] || { scale: 1, opacity: 1 };
+              if (growth.opacity <= 0.005) return null;
+
+              const isCurrentActive = activeLeafId === leaf.id;
+              const isDimmed = activeLeafId !== null && !isCurrentActive;
+              const finalAlpha = isCurrentActive ? 0 : isDimmed ? 0.35 : growth.opacity;
+
+              const dynamicFactor = getLeafScaleFactor(leaf);
+              const totalScale =
+                modelConfig.baseScale *
+                growth.scale *
+                (dataDrivenSizing ? dynamicFactor : 1.0);
+
+              return (
+                <g
+                  key={leaf.id}
+                  id={`outer-leaf-${leaf.id}`}
+                  className="cursor-pointer transition-opacity duration-200"
+                  style={{
+                    opacity: finalAlpha,
+                    pointerEvents: isInteractive ? 'auto' : 'none'
+                  }}
+                  onMouseEnter={() => isInteractive && onHoverLeaf(leaf.id)}
+                  onMouseLeave={() => isInteractive && onHoverLeaf(null)}
+                  onClick={() => isInteractive && onClickLeaf(leaf)}
+                  transform={`
+                    translate(${centerX} ${centerGraphicY})
+                    scale(${totalScale})
+                    translate(${-modelConfig.center.x} ${-modelConfig.center.y})
+                  `}
+                >
+                  <path
+                    d={pathDef.d}
+                    fill={leaf.color || pathDef.fill}
+                    className="transition-colors duration-200"
+                  />
+                </g>
+              );
+            })}
+          </g>
+        )}
+
+        {/* ========================================================================= */}
+        {/* 4. LAYER 3: FRONT 4 PRIMARY LEAVES                                        */}
+        {/* Elevated above under-leaves with soft natural depth shadow                */}
+        {/* ========================================================================= */}
+        <g
+          id="front-leaves-layer"
+          style={{
+            filter: hasBackgroundLeaves
+              ? 'drop-shadow(0px 8px 14px rgba(2, 20, 10, 0.50)) drop-shadow(0px 2px 4px rgba(2, 20, 10, 0.35))'
+              : 'drop-shadow(0px 6px 10px rgba(2, 20, 10, 0.32)) drop-shadow(0px 2px 4px rgba(2, 20, 10, 0.22))'
+          }}
+        >
+          {modelConfig.frontLeaves.map((item, idx) => {
+            const { leaf, pathDef } = item;
+            if (!leaf) return null;
+
+            const growth = frontGrowths[idx] || { scale: 1, opacity: 1 };
+            if (growth.opacity <= 0.005) return null;
+
+            const isCurrentActive = activeLeafId === leaf.id;
+            const isDimmed = activeLeafId !== null && !isCurrentActive;
+            const finalAlpha = isCurrentActive ? 0 : isDimmed ? 0.35 : growth.opacity;
+
+            const dynamicFactor = getLeafScaleFactor(leaf);
+            const totalScale =
+              modelConfig.baseScale *
+              growth.scale *
+              (dataDrivenSizing ? dynamicFactor : 1.0);
+
+            return (
+              <g
+                key={leaf.id}
+                id={`core-leaf-${leaf.id}`}
+                className="cursor-pointer transition-opacity duration-200"
+                style={{
+                  opacity: finalAlpha,
+                  pointerEvents: isInteractive ? 'auto' : 'none'
+                }}
+                onMouseEnter={() => isInteractive && onHoverLeaf(leaf.id)}
+                onMouseLeave={() => isInteractive && onHoverLeaf(null)}
+                onClick={() => isInteractive && onClickLeaf(leaf)}
+                transform={`
+                  translate(${centerX} ${centerGraphicY})
+                  scale(${totalScale})
+                  translate(${-modelConfig.center.x} ${-modelConfig.center.y})
+                `}
+              >
+                <path
+                  d={pathDef.d}
+                  fill={leaf.color || pathDef.fill}
+                  className="transition-colors duration-200"
+                />
+              </g>
+            );
+          })}
         </g>
+
+        {/* ========================================================================= */}
+        {/* 5. DYNAMIC TOP ELEVATED LAYER FOR ACTIVE / HOVERED LEAF                   */}
+        {/* Elevates the hovered leaf to the very top z-index with centroid scaling,  */}
+        {/* shadow depth, and white outline. Completely avoids clipping & collisions! */}
+        {/* ========================================================================= */}
+        {activeLeafItem && (
+          <g
+            id="active-elevated-leaf-layer"
+            style={{
+              filter: 'drop-shadow(0px 8px 16px rgba(2, 20, 10, 0.55)) drop-shadow(0px 0px 6px rgba(16, 185, 129, 0.45))',
+              pointerEvents: 'none'
+            }}
+          >
+            {(() => {
+              const { leaf, pathDef, growth } = activeLeafItem;
+              const dynamicFactor = getLeafScaleFactor(leaf);
+              const totalBaseScale =
+                modelConfig.baseScale *
+                growth.scale *
+                (dataDrivenSizing ? dynamicFactor : 1.0);
+
+              const localCx = pathDef.bounds.cx - modelConfig.center.x;
+              const localCy = pathDef.bounds.cy - modelConfig.center.y;
+
+              return (
+                <g
+                  key={`elevated-${leaf.id}`}
+                  id={`elevated-leaf-${leaf.id}`}
+                  className="transition-all duration-200 ease-out"
+                  style={{ pointerEvents: 'none' }}
+                  transform={`
+                    translate(${centerX} ${centerGraphicY})
+                    scale(${totalBaseScale})
+                    translate(${localCx} ${localCy})
+                    scale(1.06)
+                    translate(${-localCx} ${-localCy})
+                    translate(${-modelConfig.center.x} ${-modelConfig.center.y})
+                  `}
+                >
+                  <path
+                    d={pathDef.d}
+                    fill={leaf.color || pathDef.fill}
+                    stroke="#ffffff"
+                    strokeWidth={2.0 / modelConfig.baseScale}
+                    className="transition-colors duration-200"
+                  />
+                </g>
+              );
+            })()}
+          </g>
+        )}
       </svg>
     </div>
   );

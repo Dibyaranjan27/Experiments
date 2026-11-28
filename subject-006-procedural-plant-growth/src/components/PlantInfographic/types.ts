@@ -1,38 +1,21 @@
+export type AnimationMode = 'swirl' | 'bloom';
+
+export interface ScaleCalibration {
+  minScale: number; // e.g. 0.65
+  maxScale: number; // e.g. 1.15
+}
+
 export interface LeafData {
   id: string;
   title: string;
   description: string;
   color: string;
   accentColor?: string;
-  value?: number | string;
+  value?: number; // 0 - 100 percentage
+  shortLabel?: string; // Compact drawer title
+  metricLabel?: string; // e.g. "88% Impact"
   icon?: string;
   category?: string;
-}
-
-export type GrowthPhase = 'seed' | 'sprout' | 'branch' | 'release' | 'infographic';
-
-export interface BranchNode {
-  x: number;
-  y: number;
-  angle: number;
-  length: number;
-  thickness: number;
-  depth: number;
-  leafIndex?: number;
-}
-
-export interface LeafParticle {
-  id: string;
-  currentX: number;
-  currentY: number;
-  currentAngle: number;
-  currentScale: number;
-  currentOpacity: number;
-  targetX: number;
-  targetY: number;
-  targetAngle: number;
-  targetScale: number;
-  color: string;
 }
 
 export interface PlantInfographicProps {
@@ -43,7 +26,7 @@ export interface PlantInfographicProps {
   loop?: boolean;
   playbackSpeed?: number;
   showControls?: boolean;
+  sortByValue?: boolean; // Sort descending by percentage so biggest % -> big front leaves
   className?: string;
   onLeafSelect?: (leaf: LeafData | null) => void;
-  activeLeafId?: string | null;
 }
