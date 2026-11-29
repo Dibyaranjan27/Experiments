@@ -220,10 +220,10 @@ export default function MyPage() {
       </main>
 
       {/* Facility Footer */}
-      <footer className="mt-16 border-t border-neutral-200/80 py-8 text-center text-xs text-neutral-500">
-        <p className="flex items-center justify-center gap-1.5">
-          <Info className="w-3.5 h-3.5" />
-          The Anomaly Research Facility • Classification: Restricted • Experiment Subject 1006
+      <footer className="mt-16 border-t border-neutral-200/80 py-8 px-4 text-center text-xs text-neutral-500">
+        <p className="inline-flex flex-wrap items-center justify-center gap-1.5 max-w-full">
+          <Info className="w-3.5 h-3.5 shrink-0" />
+          <span>The Anomaly Research Facility • Classification: Restricted • Experiment Subject 1006</span>
         </p>
       </footer>
     </div>

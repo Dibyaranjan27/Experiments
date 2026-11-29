@@ -256,12 +256,12 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="font-semibold text-neutral-600">Leaves Count:</span>
           {/* Preset Buttons */}
-          <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
+          <div className="flex flex-wrap items-center gap-1 bg-neutral-100 p-1 rounded-xl max-w-full">
             {presetCounts.map(count => (
               <button
                 key={count}
                 onClick={() => onChangeLeafCount(count)}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all ${
                   leafCount === count
                     ? 'bg-white text-emerald-900 shadow-xs font-bold'
                     : 'text-neutral-500 hover:text-neutral-900'
@@ -278,12 +278,12 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
             <input
               type="number"
               min={4}
-              max={16}
+              max={15}
               value={leafCount}
               onChange={(e) => {
                 const val = parseInt(e.target.value, 10);
                 if (!isNaN(val)) {
-                  onChangeLeafCount(Math.max(4, Math.min(16, val)));
+                  onChangeLeafCount(Math.max(4, Math.min(15, val)));
                 }
               }}
               className="w-12 px-1.5 py-0.5 rounded-md bg-white border border-emerald-300 font-mono text-center font-bold text-xs text-emerald-950 focus:outline-none focus:ring-1 focus:ring-emerald-600"
