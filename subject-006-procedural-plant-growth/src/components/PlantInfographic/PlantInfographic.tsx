@@ -352,7 +352,7 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
           {/* Center Canvas (320x320, scaled cleanly on narrow <360px mobile) */}
           <div
             ref={centerCanvasRef}
-            className="order-1 lg:order-none relative flex items-center justify-center shrink-0 w-[320px] h-[320px] scale-[0.88] sm:scale-100 origin-center z-10"
+            className="order-1 lg:order-none relative flex items-center justify-center shrink-0 w-[320px] h-[320px] scale-[0.84] sm:scale-100 origin-center z-10"
           >
             <ProceduralGrowthCanvas
               data={data}
@@ -378,10 +378,10 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
         </div>
       ) : (
         // MODE 2: Clean Focus Mode (Canvas Centered, Left Prompt, Right Slide-Out Detail Card)
-        <div className="flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-8 min-h-[380px] my-6">
-          {/* Left: Interactive Guidance Prompt */}
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-4 sm:gap-6 lg:gap-8 min-h-[320px] lg:min-h-[380px] my-4 md:my-6">
+          {/* Left: Interactive Guidance Prompt (shown after inspector on mobile) */}
           <div
-            className="w-full lg:w-[280px] p-5 rounded-3xl bg-emerald-50/60 border border-emerald-100 transition-opacity duration-500"
+            className="order-3 lg:order-none w-full lg:w-[280px] p-5 rounded-3xl bg-emerald-50/60 border border-emerald-100 transition-opacity duration-500"
             style={{ opacity: cardOpacity }}
           >
             <div className="flex items-center gap-2 mb-2 text-emerald-900 font-bold text-sm">
@@ -399,8 +399,8 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
             )}
           </div>
 
-          {/* Center Canvas (320x320) */}
-          <div className="relative flex items-center justify-center shrink-0 w-[320px] h-[320px]">
+          {/* Center Canvas (320x320, scaled cleanly on narrow mobile) */}
+          <div className="order-1 lg:order-none relative flex items-center justify-center shrink-0 w-[320px] h-[320px] scale-[0.84] sm:scale-100 origin-center">
             <ProceduralGrowthCanvas
               data={data}
               progress={progress}
@@ -417,7 +417,7 @@ export const PlantInfographic: React.FC<PlantInfographicProps> = ({
 
           {/* Right: Floating Selected Leaf Drawer Card */}
           <div
-            className="w-full lg:w-[300px] transition-opacity duration-500 min-h-[220px] flex items-center"
+            className="order-2 lg:order-none w-full lg:w-[300px] transition-opacity duration-500 min-h-[180px] lg:min-h-[220px] flex items-center"
             style={{ opacity: cardOpacity }}
           >
             {activeSelectedLeaf ? (

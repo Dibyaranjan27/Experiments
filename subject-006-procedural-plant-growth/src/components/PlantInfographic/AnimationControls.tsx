@@ -76,35 +76,35 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
   const presetCounts = [4, 5, 6, 8, 10, 12];
 
   return (
-    <div className="w-full max-w-4xl mx-auto mt-10 p-5 md:p-7 rounded-3xl bg-white/85 backdrop-blur-md border border-neutral-200/90 shadow-xl shadow-emerald-950/5 space-y-5">
+    <div className="w-full max-w-4xl mx-auto mt-8 sm:mt-10 p-4 sm:p-5 md:p-7 rounded-3xl bg-white/85 backdrop-blur-md border border-neutral-200/90 shadow-xl shadow-emerald-950/5 space-y-5">
       {/* Top Bar: Animation Engine Selector & Feature Toggles */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-neutral-100">
         {/* Dual Animation Switcher */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <span className="text-xs font-bold uppercase tracking-wider text-neutral-400">
             Animation:
           </span>
-          <div className="flex items-center bg-neutral-100/90 p-1 rounded-xl text-xs font-semibold">
+          <div className="flex flex-wrap items-center bg-neutral-100/90 p-1 rounded-xl text-xs font-semibold">
             <button
               onClick={() => onChangeAnimationMode('bloom')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
                 animationMode === 'bloom'
                   ? 'bg-emerald-800 text-white shadow-xs font-bold'
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>Center Bloom</span>
             </button>
             <button
               onClick={() => onChangeAnimationMode('swirl')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
                 animationMode === 'swirl'
                   ? 'bg-emerald-800 text-white shadow-xs font-bold'
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Orbit className="w-3.5 h-3.5" />
+              <Orbit className="w-3.5 h-3.5 shrink-0" />
               <span>Tree & Swirl</span>
             </button>
           </div>
@@ -207,7 +207,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
         </div>
 
         {/* Phase Jump Stepper */}
-        <div className="flex items-center gap-1.5 overflow-x-auto py-1">
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
           {currentStages.map(stage => {
             const Icon = stage.icon;
             const isCurrent = Math.abs(progress - stage.progress) < 0.12 || (stage.progress === 1.0 && progress >= 0.88);
@@ -216,7 +216,7 @@ export const AnimationControls: React.FC<AnimationControlsProps> = ({
               <button
                 key={stage.label}
                 onClick={() => onScrub(stage.progress)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
                   isCurrent
                     ? 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-600/30 font-semibold shadow-2xs'
                     : 'bg-neutral-50 text-neutral-600 hover:bg-neutral-100'

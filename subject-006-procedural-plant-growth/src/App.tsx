@@ -186,19 +186,19 @@ export default function MyPage() {
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">A</span>
                 <div>
-                  <strong className="text-neutral-900">Center Bloom Growth (Anime.js v4):</strong> Central botanical bud emerges and pulses $\to$ 4 primary leaves unfurl smoothly outward from center $\to$ interstitial under-leaves slide out in clockwise sequence into the 4 gaps.
+                  <strong className="text-neutral-900">Center Bloom Growth (Pure SVG):</strong> Central botanical bud emerges and pulses → 4 primary leaves unfurl smoothly outward from center → interstitial under-leaves slide out in clockwise sequence into the 4 gaps.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">B</span>
                 <div>
-                  <strong className="text-neutral-900">Tree Lifecycle & Clockwise Swirl:</strong> Sprout $\to$ Mature Tree $\to$ Falling Leaf Drift $\to$ Contracting Clockwise Vortex Swirl $\to$ Infographic Docking.
+                  <strong className="text-neutral-900">Tree Lifecycle & Clockwise Swirl:</strong> Water Droplet → Smooth Plant Growth → Branch Fade & Wind Vortex Swirl → Infographic Bloom.
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">C</span>
                 <div>
-                  <strong className="text-neutral-900">Data-Driven Proportional Sizing:</strong> Rose / Pie-chart sizing where each leaf's radius scales proportionally with its metric percentage ($0\% - 100\%$) while remaining anchored to the central origin $(0, 0)$.
+                  <strong className="text-neutral-900">Data-Driven Proportional Sizing:</strong> Rose / Pie-chart sizing where each leaf's radius scales proportionally with its metric percentage (0% – 100%) while remaining anchored to the central origin (0, 0).
                 </div>
               </li>
               <li className="flex items-start gap-2.5">
