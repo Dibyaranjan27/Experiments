@@ -289,7 +289,7 @@ export const DropletControls: React.FC<DropletControlsProps> = ({
         </label>
 
         <label className="flex items-center justify-between text-xs cursor-pointer p-2 rounded-xl bg-slate-950/40 hover:bg-slate-950/80 transition-all">
-          <span className="text-slate-300">Argonaut Soft-Body Mesh (24 Nodes)</span>
+          <span className="text-slate-300">Argonaut Soft-Body Mesh ({config.vertexCount} Nodes)</span>
           <input
             type="checkbox"
             checked={config.showMeshOverlay}

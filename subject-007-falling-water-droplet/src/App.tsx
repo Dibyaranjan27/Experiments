@@ -25,7 +25,6 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'simulation' | 'theory'>('simulation');
 
   const stateRef = useRef<DropletState>(dropletState);
-  stateRef.current = dropletState;
 
   const configRef = useRef<DropletPhysicsConfig>(config);
   configRef.current = config;
@@ -39,7 +38,11 @@ export const App: React.FC = () => {
   const timeScaleRef = useRef<number>(timeScale);
   timeScaleRef.current = timeScale;
 
+  const showAirflowRef = useRef<boolean>(showAirflow);
+  showAirflowRef.current = showAirflow;
+
   const lastTimeRef = useRef<number>(performance.now());
+  const lastHudUpdateRef = useRef<number>(0);
   const headerRef = useRef<HTMLDivElement>(null);
 
   // Trigger Anime.js header glow on initial mount
@@ -67,15 +70,20 @@ export const App: React.FC = () => {
         const current = stateRef.current;
         const currentConfig = configRef.current;
 
-        // Step physics
+        // Step physics at 60fps directly in stateRef
         const nextState = stepDropletPhysics(current, currentConfig, dt, 700);
+        stateRef.current = nextState;
 
         // If continuous is false and it just finished splash, pause it
         if (!isContinuousRef.current && current.lifecycle === 'splashing' && nextState.lifecycle === 'pause') {
           setIsPlaying(false);
         }
 
-        setDropletState(nextState);
+        // Throttle React HUD telemetry updates to ~20fps or on lifecycle transition
+        if (nextState.lifecycle !== current.lifecycle || now - lastHudUpdateRef.current >= 50) {
+          lastHudUpdateRef.current = now;
+          setDropletState(nextState);
+        }
       }
 
       animId = requestAnimationFrame(tick);
@@ -91,17 +99,21 @@ export const App: React.FC = () => {
   const handleTogglePlay = () => setIsPlaying(prev => !prev);
 
   const handleReset = useCallback(() => {
-    setDropletState(createInitialDropletState(configRef.current));
+    const initial = createInitialDropletState(configRef.current);
+    stateRef.current = initial;
+    setDropletState(initial);
   }, []);
 
   const handleTriggerDrop = useCallback(() => {
     const newState = createInitialDropletState(configRef.current);
     // Begin immediately with stretching to provide instant drip satisfaction
-    setDropletState({
+    const stretchingState: DropletState = {
       ...newState,
       lifecycle: 'stretching',
       phaseProgress: 0,
-    });
+    };
+    stateRef.current = stretchingState;
+    setDropletState(stretchingState);
     setIsPlaying(true);
   }, []);
 
@@ -165,15 +177,15 @@ export const App: React.FC = () => {
             {/* Left Column: Interactive SVG Droplet Simulation Canvas */}
             <div className="lg:col-span-6 flex flex-col items-center justify-center">
               <DropletCanvas
-                state={dropletState}
-                config={config}
+                stateRef={stateRef}
+                configRef={configRef}
+                showAirflowRef={showAirflowRef}
                 width={500}
                 height={700}
-                showAirflow={showAirflow}
               />
               <div className="mt-3 flex items-center justify-between w-full max-w-[500px] text-[11px] text-slate-500 font-mono px-2">
                 <span>Height: 2.0 m</span>
-                <span>Soft-Body: 24 Nodes</span>
+                <span>Soft-Body: {config.vertexCount} Nodes</span>
                 <span>Area Formula: Shoelace</span>
               </div>
             </div>
